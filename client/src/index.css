@@ -1,0 +1,96 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+@import "./styles/tokens.css";
+
+@keyframes abhayaLivePulse {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.abhaya-map-root .leaflet-container {
+  font-family: var(--font-sans);
+  background: #edf2f1;
+}
+
+.abhaya-map-root .leaflet-popup-content-wrapper {
+  border-radius: 12px;
+  border: 1px solid #DCE3E2;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  padding: 2px;
+}
+
+.abhaya-map-root .leaflet-popup-content {
+  margin: 10px 12px;
+  font-family: var(--font-sans);
+  color: #202B2B;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.abhaya-map-root .leaflet-control-attribution {
+  font-size: 10px;
+  background: rgba(255, 255, 255, 0.86) !important;
+  backdrop-filter: blur(4px);
+  color: #526060;
+  border-top-left-radius: 8px;
+}
+
+.abhaya-map-root:fullscreen,
+.abhaya-map-root:-webkit-full-screen {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  background: #ffffff;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.abhaya-live-pulse-ring {
+  animation: abhayaLivePulse 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+@theme {
+  --color-brand-primary: #116B68;
+  --color-brand-primary-hover: #0D5552;
+  --color-brand-secondary: #DCEFEB;
+  --color-brand-emergency: #E65D5D;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F6F8F8;
+  --color-ink: #202B2B;
+  --color-ink-muted: #697575;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}

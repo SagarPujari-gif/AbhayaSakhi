@@ -1,0 +1,290 @@
+import React, { useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Menu,
+  X,
+  PhoneCall,
+  LogOut,
+  LayoutDashboard,
+  User as UserIcon,
+  Shield,
+  Map,
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { BrandLogo } from '../common/BrandLogo';
+import { RoleBadge } from '../common/RoleBadge';
+import { getInitials } from '../../utils/formatters';
+
+const SECTION_LINKS = [
+  { label: 'Home', hash: '#hero' },
+  { label: 'Our Features', hash: '#features' },
+  { label: 'How It Works', hash: '#how-it-works' },
+];
+
+export const Navbar: React.FC = () => {
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { user, isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const closeMenu = () => setIsMobileMenuOpen(false);
+
+  const handleLogout = async () => {
+    await logout();
+    closeMenu();
+    navigate('/login');
+  };
+
+  const handleSectionClick = (e: React.MouseEvent<HTMLAnchorElement>, hash: string) => {
+    e.preventDefault();
+    closeMenu();
+    if (location.pathname === '/') {
+      const target = document.querySelector(hash);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      window.history.replaceState(null, '', hash === '#hero' ? '/' : `/${hash}`);
+    } else {
+      navigate(hash === '#hero' ? '/' : `/${hash}`);
+    }
+  };
+
+  const isAdmin = user?.role === 'ADMIN';
+
+  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+    `inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+      isActive
+        ? 'bg-[#DCEFEB] text-[#116B68]'
+        : 'text-[#697575] hover:text-[#116B68] hover:bg-[#F6F8F8]'
+    }`;
+
+  return (
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-[#DCE3E2]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16 gap-4">
+          {/* Left: Brand Logo & Name */}
+          <Link
+            to="/"
+            onClick={(e) => handleSectionClick(e, '#hero')}
+            className="flex-shrink-0 focus-visible:outline-2 focus-visible:outline-[#116B68] rounded-lg"
+          >
+            <BrandLogo size="md" />
+          </Link>
+
+          {/* Centre: Core Landing & Route Navigation */}
+          <nav
+            className="hidden lg:flex items-center gap-1 text-sm font-medium text-[#697575]"
+            aria-label="Primary navigation"
+          >
+            {SECTION_LINKS.map((item) => (
+              <a
+                key={item.hash}
+                href={`/${item.hash}`}
+                onClick={(e) => handleSectionClick(e, item.hash)}
+                className="px-3 py-2 rounded-lg hover:text-[#116B68] hover:bg-[#F6F8F8] transition-colors whitespace-nowrap"
+              >
+                {item.label}
+              </a>
+            ))}
+            <NavLink to="/safety-map" className={navLinkClass}>
+              <span>Community Safety</span>
+            </NavLink>
+            <NavLink to="/privacy" className={navLinkClass}>
+              <span>Privacy</span>
+            </NavLink>
+          </nav>
+
+          {/* Right: Safety Map + Auth Actions */}
+          <div className="hidden lg:flex items-center gap-2 flex-shrink-0">
+            <NavLink to="/safety-map" className={navLinkClass}>
+              <Map className="w-4 h-4" />
+              <span>Safety Map</span>
+            </NavLink>
+
+            {isAuthenticated && user ? (
+              <div className="flex items-center gap-1.5 pl-2 border-l border-[#DCE3E2]">
+                <NavLink to="/dashboard" className={navLinkClass}>
+                  <LayoutDashboard className="w-4 h-4" />
+                  <span>Dashboard</span>
+                </NavLink>
+                {isAdmin && (
+                  <NavLink to="/admin" className={navLinkClass}>
+                    <Shield className="w-4 h-4" />
+                    <span>Admin</span>
+                  </NavLink>
+                )}
+                <Link
+                  to="/profile"
+                  className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[#F6F8F8] transition-colors"
+                  title="Profile"
+                >
+                  <div className="w-7 h-7 rounded-full overflow-hidden bg-[#DCEFEB] text-[#116B68] flex items-center justify-center text-xs font-semibold border border-[#BFDCD6]">
+                    {user.profilePhotoUrl ? (
+                      <img
+                        src={user.profilePhotoUrl}
+                        alt={user.fullName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span>{getInitials(user.fullName)}</span>
+                    )}
+                  </div>
+                  <RoleBadge role={user.role} size="sm" showIcon={false} />
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="p-2 rounded-lg text-[#697575] hover:text-[#B91C1C] hover:bg-[#FDF2F2] transition-colors"
+                  title="Sign out"
+                  aria-label="Sign out"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 pl-2 border-l border-[#DCE3E2]">
+                <Link
+                  to="/login"
+                  className="px-3.5 py-2 rounded-lg text-sm font-medium text-[#202B2B] hover:bg-[#F6F8F8] transition-colors whitespace-nowrap"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  to="/register"
+                  className="px-4 py-2 rounded-lg bg-[#116B68] text-white text-sm font-medium hover:bg-[#0D5552] transition-colors whitespace-nowrap"
+                >
+                  Create Account
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* Mobile & Tablet Controls */}
+          <div className="flex lg:hidden items-center gap-2">
+            <Link
+              to="/safety-map"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#116B68] bg-[#DCEFEB]/80 border border-[#BFDCD6]"
+            >
+              <Map className="w-3.5 h-3.5" />
+              <span>Map</span>
+            </Link>
+            <a
+              href="tel:112"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#B91C1C] bg-[#FDF2F2] border border-[#F5C2C2]"
+            >
+              <PhoneCall className="w-3.5 h-3.5 text-[#E65D5D]" />
+              <span>112</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              className="p-2 rounded-lg text-[#202B2B] hover:bg-[#F6F8F8]"
+              aria-expanded={isMobileMenuOpen}
+              aria-label="Toggle navigation menu"
+            >
+              {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile & Tablet Hamburger Drawer */}
+      {isMobileMenuOpen && (
+        <div className="lg:hidden border-t border-[#DCE3E2] bg-white px-4 py-4 space-y-3">
+          {isAuthenticated && user && (
+            <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full overflow-hidden bg-[#DCEFEB] text-[#116B68] flex items-center justify-center text-xs font-semibold flex-shrink-0">
+                  {user.profilePhotoUrl ? (
+                    <img
+                      src={user.profilePhotoUrl}
+                      alt={user.fullName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span>{getInitials(user.fullName)}</span>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-[#202B2B] truncate">{user.fullName}</p>
+                  <p className="text-xs text-[#697575] truncate">{user.email}</p>
+                </div>
+              </div>
+              <RoleBadge role={user.role} size="sm" showIcon={false} />
+            </div>
+          )}
+
+          <nav className="flex flex-col space-y-1" aria-label="Mobile navigation">
+            {SECTION_LINKS.map((item) => (
+              <a
+                key={item.hash}
+                href={`/${item.hash}`}
+                onClick={(e) => handleSectionClick(e, item.hash)}
+                className="px-3 py-2 rounded-lg text-sm font-medium text-[#697575] hover:text-[#116B68] hover:bg-[#F6F8F8]"
+              >
+                {item.label}
+              </a>
+            ))}
+            <NavLink to="/safety-map" onClick={closeMenu} className={navLinkClass}>
+              <Map className="w-4 h-4" />
+              <span>Community Safety / Safety Map</span>
+            </NavLink>
+            <NavLink to="/privacy" onClick={closeMenu} className={navLinkClass}>
+              <Shield className="w-4 h-4" />
+              <span>Privacy &amp; Controls</span>
+            </NavLink>
+
+            {isAuthenticated && user && (
+              <>
+                <NavLink to="/dashboard" onClick={closeMenu} className={navLinkClass}>
+                  <LayoutDashboard className="w-4 h-4" />
+                  <span>Dashboard</span>
+                </NavLink>
+                <NavLink to="/profile" onClick={closeMenu} className={navLinkClass}>
+                  <UserIcon className="w-4 h-4" />
+                  <span>Profile</span>
+                </NavLink>
+                {isAdmin && (
+                  <NavLink to="/admin" onClick={closeMenu} className={navLinkClass}>
+                    <Shield className="w-4 h-4" />
+                    <span>Admin</span>
+                  </NavLink>
+                )}
+              </>
+            )}
+          </nav>
+
+          {isAuthenticated ? (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-[#F5C2C2] bg-[#FDF2F2] text-sm font-medium text-[#B91C1C]"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sign Out</span>
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#EDF2F1]">
+              <Link
+                to="/login"
+                onClick={closeMenu}
+                className="text-center px-3 py-2.5 rounded-lg border border-[#DCE3E2] text-sm font-medium text-[#202B2B] hover:bg-[#F6F8F8]"
+              >
+                Sign In
+              </Link>
+              <Link
+                to="/register"
+                onClick={closeMenu}
+                className="text-center px-3 py-2.5 rounded-lg bg-[#116B68] text-white text-sm font-medium hover:bg-[#0D5552]"
+              >
+                Create Account
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
+    </header>
+  );
+};

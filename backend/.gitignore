@@ -1,0 +1,23 @@
+node_modules/
+dist/
+logs/
+*.log
+
+# Real environment & secret files
+.env
+.env.*
+!.env.example
+
+# Database dumps & backups (keep src/db/migrations/*.sql)
+*.dump
+*.bak
+*.sql
+!src/db/migrations/*.sql
+
+# Private user uploads
+uploads/
+
+# Keys & certificates
+*.pem
+*.key
+*.crt

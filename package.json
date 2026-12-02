@@ -1,0 +1,29 @@
+{
+  "name": "abhayasakhi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AbhayaSakhi — Women's safety platform with civic infrastructure accountability",
+  "scripts": {
+    "dev": "npm --prefix client run dev",
+    "dev:all": "node scripts/dev-all.mjs",
+    "dev:frontend": "npm --prefix client run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "build": "npm run build:backend && npm run build:frontend",
+    "build:frontend": "npm --prefix client run build",
+    "build:backend": "npm --prefix backend run build",
+    "start:backend": "npm --prefix backend start",
+    "preview": "npm --prefix client run preview"
+  },
+  "keywords": [
+    "womens-safety",
+    "civic-accountability",
+    "react",
+    "typescript",
+    "express",
+    "postgresql",
+    "vite",
+    "tailwind"
+  ],
+  "author": "Student Developer",
+  "license": "MIT"
+}

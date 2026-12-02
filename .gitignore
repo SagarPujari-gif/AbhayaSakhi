@@ -1,0 +1,69 @@
+# ==========================================
+# AbhayaSakhi — Root Git Ignore Rules
+# ==========================================
+
+# Dependencies & caches
+node_modules/
+**/node_modules/
+.vite/
+**/.vite/
+.cache/
+.turbo/
+
+# Build outputs
+dist/
+**/dist/
+dist-ssr/
+build/
+
+# Real Environment & Secret Files (never commit)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Database backups & raw SQL exports (keep SQL migrations!)
+*.dump
+*.dump.gz
+*.bak
+*.sqlite
+*.sqlite3
+backups/
+**/backups/
+*.sql
+!backend/src/db/migrations/*.sql
+
+# User uploaded private files & runtime media
+uploads/
+**/uploads/
+backend/uploads/
+
+# Keys, certificates & local credential files
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# Logs & temporary debug outputs
+logs/
+**/logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editor & OS artifacts
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.sw?
+*.suo
+*.ntvs*
+*.njsproj
+*.sln

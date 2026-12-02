@@ -1,0 +1,1455 @@
+import crypto from 'crypto';
+import { pool } from '../config/database';
+import { env } from '../config/env';
+import { getSmsProviderStatus } from '../services/sms.service';
+import { recordUserActivity } from './workspace.model';
+
+export const ACK_TOKEN_EXPIRY_HOURS = 72;
+
+export type EmergencyEventStatus =
+  | 'CONFIRMATION_PENDING'
+  | 'CANCELLED'
+  | 'ACTIVE'
+  | 'NOTIFICATIONS_QUEUED'
+  | 'NOTIFICATIONS_PARTIALLY_DELIVERED'
+  | 'NOTIFICATIONS_DELIVERED'
+  | 'NOTIFICATION_FAILURE'
+  | 'RESOLVED';
+
+export type RecipientDeliveryStatus =
+  | 'PENDING'
+  | 'QUEUED'
+  | 'SENDING'
+  | 'DELIVERED'
+  | 'FAILED'
+  | 'ACKNOWLEDGED';
+
+export type SmsDeliveryStatus =
+  | 'NOT_APPLICABLE'
+  | 'UNCONFIGURED'
+  | 'PENDING'
+  | 'QUEUED'
+  | 'SENDING'
+  | 'ACCEPTED'
+  | 'SENT'
+  | 'DELIVERED'
+  | 'FAILED'
+  | 'UNKNOWN';
+
+export interface EmergencyRecipientDTO {
+  id: string;
+  eventId: string;
+  trustedContactId: string | null;
+  contactName: string;
+  relationship: string | null;
+  email: string;
+  phoneNumber: string | null;
+  canViewLocationSnapshot: boolean;
+  channel: 'EMAIL';
+  smsEligible: boolean;
+  smsDeliveryStatus: SmsDeliveryStatus;
+  smsAttemptCount: number;
+  smsLastAttemptAt: string | null;
+  smsDeliveredAt: string | null;
+  smsProviderMessageId: string | null;
+  smsLastError: string | null;
+  smsStatus: SmsDeliveryStatus | 'UNAVAILABLE_NO_PROVIDER';
+  deliveryStatus: RecipientDeliveryStatus;
+  attemptCount: number;
+  lastAttemptAt: string | null;
+  deliveredAt: string | null;
+  acknowledgedAt: string | null;
+  lastError: string | null;
+}
+
+export interface EmergencyAttemptDTO {
+  id: string;
+  recipientId: string;
+  attemptNumber: number;
+  channel: 'EMAIL' | 'SMS';
+  status: 'SENDING' | 'ACCEPTED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'UNKNOWN' | 'UNAVAILABLE';
+  providerMessageId: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface EmergencyEventDTO {
+  id: string;
+  status: EmergencyEventStatus;
+  wantsOfficial112: boolean;
+  shareLocation: boolean;
+  locationLat: number | null;
+  locationLng: number | null;
+  locationAccuracyMeters: number | null;
+  locationLabel: string | null;
+  note: string | null;
+  activatedAt: string;
+  dispatchedAt: string | null;
+  cancelledAt: string | null;
+  resolvedAt: string | null;
+  recipients?: EmergencyRecipientDTO[];
+  recipientSummary?: {
+    total: number;
+    delivered: number;
+    acknowledged: number;
+    failed: number;
+    pending: number;
+  };
+}
+
+export interface EligibleContactDTO {
+  id: string;
+  contactName: string;
+  relationship: string | null;
+  email: string;
+  phoneNumber: string;
+  emailVerified: boolean;
+  phoneVerified: boolean;
+  smsConsent: boolean;
+  invitationStatus: string;
+  canReceiveSos: boolean;
+  canViewLocation: boolean;
+}
+
+export interface IneligibleContactDTO {
+  id: string;
+  contactName: string;
+  relationship: string | null;
+  email: string | null;
+  emailVerified: boolean;
+  invitationStatus: string;
+  canReceiveSos: boolean;
+  reasons: string[];
+}
+
+export const generateAckToken = (): string => crypto.randomBytes(32).toString('hex');
+
+export const hashAckToken = (token: string): string =>
+  crypto
+    .createHmac('sha256', env.OTP_SECRET)
+    .update(`emergency-ack:${token.trim()}`)
+    .digest('hex');
+
+interface EventRow {
+  id: string;
+  user_id: string;
+  status: EmergencyEventStatus;
+  wants_official_112: boolean;
+  share_location: boolean;
+  location_lat: number | null;
+  location_lng: number | null;
+  location_accuracy_meters: number | null;
+  location_label: string | null;
+  note: string | null;
+  activated_at: Date;
+  dispatched_at: Date | null;
+  cancelled_at: Date | null;
+  resolved_at: Date | null;
+}
+
+interface RecipientRow {
+  id: string;
+  event_id: string;
+  user_id: string;
+  trusted_contact_id: string | null;
+  contact_name: string;
+  relationship: string | null;
+  email: string;
+  phone_number: string | null;
+  can_view_location_snapshot: boolean;
+  channel: 'EMAIL';
+  sms_eligible: boolean;
+  sms_delivery_status: SmsDeliveryStatus;
+  sms_attempt_count: number;
+  sms_last_attempt_at: Date | null;
+  sms_delivered_at: Date | null;
+  sms_provider_message_id: string | null;
+  sms_last_error: string | null;
+  delivery_status: RecipientDeliveryStatus;
+  attempt_count: number;
+  last_attempt_at: Date | null;
+  delivered_at: Date | null;
+  acknowledged_at: Date | null;
+  last_error: string | null;
+}
+
+interface AttemptRow {
+  id: string;
+  recipient_id: string;
+  event_id: string;
+  attempt_number: number;
+  channel: 'EMAIL' | 'SMS';
+  status: 'SENDING' | 'ACCEPTED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'UNKNOWN' | 'UNAVAILABLE';
+  provider_message_id: string | null;
+  error_message: string | null;
+  created_at: Date;
+  completed_at: Date | null;
+}
+
+const EVENT_COLUMNS = `
+  id, user_id, status, wants_official_112, share_location,
+  location_lat, location_lng, location_accuracy_meters, location_label,
+  note, activated_at, dispatched_at, cancelled_at, resolved_at
+`;
+
+const RECIPIENT_COLUMNS = `
+  id, event_id, user_id, trusted_contact_id, contact_name, relationship,
+  email, phone_number, can_view_location_snapshot, channel,
+  sms_eligible, sms_delivery_status, sms_attempt_count,
+  sms_last_attempt_at, sms_delivered_at, sms_provider_message_id, sms_last_error,
+  delivery_status, attempt_count, last_attempt_at, delivered_at,
+  acknowledged_at, last_error
+`;
+
+const mapEventRow = (row: EventRow): EmergencyEventDTO => ({
+  id: row.id,
+  status: row.status,
+  wantsOfficial112: Boolean(row.wants_official_112),
+  shareLocation: Boolean(row.share_location),
+  locationLat: row.location_lat ?? null,
+  locationLng: row.location_lng ?? null,
+  locationAccuracyMeters: row.location_accuracy_meters ?? null,
+  locationLabel: row.location_label ?? null,
+  note: row.note ?? null,
+  activatedAt: new Date(row.activated_at).toISOString(),
+  dispatchedAt: row.dispatched_at ? new Date(row.dispatched_at).toISOString() : null,
+  cancelledAt: row.cancelled_at ? new Date(row.cancelled_at).toISOString() : null,
+  resolvedAt: row.resolved_at ? new Date(row.resolved_at).toISOString() : null,
+});
+
+const mapRecipientRow = (row: RecipientRow): EmergencyRecipientDTO => ({
+  id: row.id,
+  eventId: row.event_id,
+  trustedContactId: row.trusted_contact_id ?? null,
+  contactName: row.contact_name,
+  relationship: row.relationship ?? null,
+  email: row.email,
+  phoneNumber: row.phone_number ?? null,
+  canViewLocationSnapshot: Boolean(row.can_view_location_snapshot),
+  channel: row.channel,
+  smsEligible: Boolean(row.sms_eligible),
+  smsDeliveryStatus: row.sms_delivery_status ?? 'NOT_APPLICABLE',
+  smsAttemptCount: row.sms_attempt_count ?? 0,
+  smsLastAttemptAt: row.sms_last_attempt_at
+    ? new Date(row.sms_last_attempt_at).toISOString()
+    : null,
+  smsDeliveredAt: row.sms_delivered_at ? new Date(row.sms_delivered_at).toISOString() : null,
+  smsProviderMessageId: row.sms_provider_message_id ?? null,
+  smsLastError: row.sms_last_error ?? null,
+  smsStatus:
+    row.sms_delivery_status === 'UNCONFIGURED'
+      ? 'UNAVAILABLE_NO_PROVIDER'
+      : (row.sms_delivery_status ?? 'NOT_APPLICABLE'),
+  deliveryStatus: row.delivery_status,
+  attemptCount: row.attempt_count,
+  lastAttemptAt: row.last_attempt_at ? new Date(row.last_attempt_at).toISOString() : null,
+  deliveredAt: row.delivered_at ? new Date(row.delivered_at).toISOString() : null,
+  acknowledgedAt: row.acknowledged_at ? new Date(row.acknowledged_at).toISOString() : null,
+  lastError: row.last_error ?? null,
+});
+
+const mapAttemptRow = (row: AttemptRow): EmergencyAttemptDTO => ({
+  id: row.id,
+  recipientId: row.recipient_id,
+  attemptNumber: row.attempt_number,
+  channel: row.channel,
+  status: row.status,
+  providerMessageId: row.provider_message_id ?? null,
+  errorMessage: row.error_message ?? null,
+  createdAt: new Date(row.created_at).toISOString(),
+  completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
+});
+
+// -----------------------------------------------------------------
+// Eligibility Evaluation (Server-Side Truth)
+// -----------------------------------------------------------------
+
+export const getEligibleAndIneligibleContacts = async (
+  userId: string
+): Promise<{
+  eligibleContacts: EligibleContactDTO[];
+  ineligibleContacts: IneligibleContactDTO[];
+}> => {
+  const res = await pool.query<{
+    id: string;
+    contact_name: string;
+    relationship: string | null;
+    email: string | null;
+    phone_number: string;
+    email_verified: boolean;
+    phone_verified: boolean;
+    sms_consent: boolean;
+    invitation_status: string;
+    can_receive_sos: boolean;
+    can_view_location: boolean;
+  }>(
+    `SELECT id, contact_name, relationship, email, phone_number,
+            email_verified, phone_verified, sms_consent,
+            invitation_status, can_receive_sos, can_view_location
+     FROM trusted_contacts
+     WHERE user_id = $1
+     ORDER BY created_at DESC`,
+    [userId]
+  );
+
+  const eligibleContacts: EligibleContactDTO[] = [];
+  const ineligibleContacts: IneligibleContactDTO[] = [];
+
+  for (const row of res.rows) {
+    const reasons: string[] = [];
+    if (!row.email) reasons.push('No email address on record');
+    if (!row.email_verified) reasons.push('Email ownership not verified via OTP');
+    if (row.invitation_status !== 'ACCEPTED') {
+      reasons.push(`Consent invitation not accepted (status: ${row.invitation_status})`);
+    }
+    if (!row.can_receive_sos) reasons.push('Emergency SOS permission is turned off');
+
+    if (reasons.length === 0 && row.email) {
+      eligibleContacts.push({
+        id: row.id,
+        contactName: row.contact_name,
+        relationship: row.relationship,
+        email: row.email,
+        phoneNumber: row.phone_number,
+        emailVerified: Boolean(row.email_verified),
+        phoneVerified: Boolean(row.phone_verified),
+        smsConsent: Boolean(row.sms_consent),
+        invitationStatus: row.invitation_status,
+        canReceiveSos: Boolean(row.can_receive_sos),
+        canViewLocation: Boolean(row.can_view_location),
+      });
+    } else {
+      ineligibleContacts.push({
+        id: row.id,
+        contactName: row.contact_name,
+        relationship: row.relationship,
+        email: row.email,
+        emailVerified: Boolean(row.email_verified),
+        invitationStatus: row.invitation_status,
+        canReceiveSos: Boolean(row.can_receive_sos),
+        reasons,
+      });
+    }
+  }
+
+  return { eligibleContacts, ineligibleContacts };
+};
+
+// -----------------------------------------------------------------
+// Create, Confirm, Cancel, Resolve Events
+// -----------------------------------------------------------------
+
+export const createEmergencyEvent = async (
+  userId: string,
+  params: {
+    idempotencyKey?: string | null;
+    selectedContactIds: string[];
+    wantsOfficial112: boolean;
+    shareLocation: boolean;
+    locationLat?: number | null;
+    locationLng?: number | null;
+    locationAccuracyMeters?: number | null;
+    locationLabel?: string | null;
+    note?: string | null;
+    mode: 'CONFIRMATION_PENDING' | 'IMMEDIATE';
+  }
+): Promise<
+  | { success: true; idempotentReplay: boolean; event: EmergencyEventDTO }
+  | { success: false; code: 'INVALID_SELECTION' | 'INELIGIBLE_CONTACT'; error: string }
+> => {
+  const uniqueIds = Array.from(new Set(params.selectedContactIds));
+
+  if (uniqueIds.length === 0 && !params.wantsOfficial112) {
+    return {
+      success: false,
+      code: 'INVALID_SELECTION',
+      error:
+        'Select at least one verified, consenting trusted contact or choose the optional 112 emergency call workflow.',
+    };
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Idempotency guard against accidental double-clicks or network retries
+    if (params.idempotencyKey) {
+      const existing = await client.query<EventRow>(
+        `SELECT ${EVENT_COLUMNS}
+         FROM emergency_events
+         WHERE user_id = $1 AND idempotency_key = $2
+         LIMIT 1`,
+        [userId, params.idempotencyKey]
+      );
+      if (existing.rows.length > 0) {
+        const recRes = await client.query<RecipientRow>(
+          `SELECT ${RECIPIENT_COLUMNS}
+           FROM emergency_event_recipients
+           WHERE event_id = $1
+           ORDER BY created_at ASC`,
+          [existing.rows[0].id]
+        );
+        await client.query('COMMIT');
+        const dto = mapEventRow(existing.rows[0]);
+        dto.recipients = recRes.rows.map(mapRecipientRow);
+        return { success: true, idempotentReplay: true, event: dto };
+      }
+    }
+
+    // Revalidate ownership & strict eligibility for EVERY selected contact inside transaction
+    const verifiedRows: {
+      id: string;
+      contact_name: string;
+      relationship: string | null;
+      email: string;
+      phone_number: string;
+      phone_verified: boolean;
+      sms_consent: boolean;
+      can_view_location: boolean;
+    }[] = [];
+
+    if (uniqueIds.length > 0) {
+      const contactsRes = await client.query<{
+        id: string;
+        contact_name: string;
+        relationship: string | null;
+        email: string | null;
+        phone_number: string;
+        email_verified: boolean;
+        phone_verified: boolean;
+        sms_consent: boolean;
+        invitation_status: string;
+        can_receive_sos: boolean;
+        can_view_location: boolean;
+      }>(
+        `SELECT id, contact_name, relationship, email, phone_number,
+                email_verified, phone_verified, sms_consent,
+                invitation_status, can_receive_sos, can_view_location
+         FROM trusted_contacts
+         WHERE user_id = $1 AND id = ANY($2::uuid[])
+         FOR SHARE`,
+        [userId, uniqueIds]
+      );
+
+      if (contactsRes.rows.length !== uniqueIds.length) {
+        await client.query('ROLLBACK');
+        return {
+          success: false,
+          code: 'INELIGIBLE_CONTACT',
+          error: 'One or more selected contacts were not found or do not belong to your account.',
+        };
+      }
+
+      for (const row of contactsRes.rows) {
+        if (
+          !row.email ||
+          !row.email_verified ||
+          row.invitation_status !== 'ACCEPTED' ||
+          !row.can_receive_sos
+        ) {
+          await client.query('ROLLBACK');
+          return {
+            success: false,
+            code: 'INELIGIBLE_CONTACT',
+            error: `Contact "${row.contact_name}" is not eligible (must be verified, accepted invitation, and SOS-permitted).`,
+          };
+        }
+        verifiedRows.push({
+          id: row.id,
+          contact_name: row.contact_name,
+          relationship: row.relationship,
+          email: row.email,
+          phone_number: row.phone_number,
+          phone_verified: Boolean(row.phone_verified),
+          sms_consent: Boolean(row.sms_consent),
+          can_view_location: row.can_view_location,
+        });
+      }
+    }
+
+    const initialStatus: EmergencyEventStatus =
+      params.mode === 'CONFIRMATION_PENDING'
+        ? 'CONFIRMATION_PENDING'
+        : verifiedRows.length > 0
+          ? 'NOTIFICATIONS_QUEUED'
+          : 'ACTIVE';
+
+    const hasCoords =
+      params.shareLocation &&
+      typeof params.locationLat === 'number' &&
+      typeof params.locationLng === 'number';
+
+    const dispatchedAt =
+      initialStatus === 'NOTIFICATIONS_QUEUED' || initialStatus === 'ACTIVE'
+        ? new Date()
+        : null;
+
+    const eventInsert = await client.query<EventRow>(
+      `INSERT INTO emergency_events (
+         user_id, idempotency_key, status, wants_official_112,
+         share_location, location_lat, location_lng,
+         location_accuracy_meters, location_label, note, dispatched_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       RETURNING ${EVENT_COLUMNS}`,
+      [
+        userId,
+        params.idempotencyKey ?? null,
+        initialStatus,
+        params.wantsOfficial112,
+        hasCoords,
+        hasCoords ? params.locationLat! : null,
+        hasCoords ? params.locationLng! : null,
+        hasCoords ? (params.locationAccuracyMeters ?? null) : null,
+        hasCoords ? (params.locationLabel ?? null) : null,
+        params.note ? params.note.trim() : null,
+        dispatchedAt,
+      ]
+    );
+
+    const eventRow = eventInsert.rows[0];
+    const initialRecipientStatus: RecipientDeliveryStatus =
+      params.mode === 'CONFIRMATION_PENDING' ? 'PENDING' : 'QUEUED';
+    const smsConfigured = getSmsProviderStatus('SOS').configured;
+
+    const insertedRecipients: RecipientRow[] = [];
+    for (const c of verifiedRows) {
+      const smsEligible = Boolean(c.phone_verified && c.sms_consent && c.phone_number);
+      const initialSmsStatus: SmsDeliveryStatus = !smsEligible
+        ? 'NOT_APPLICABLE'
+        : !smsConfigured
+          ? 'UNCONFIGURED'
+          : params.mode === 'CONFIRMATION_PENDING'
+            ? 'PENDING'
+            : 'QUEUED';
+
+      const rec = await client.query<RecipientRow>(
+        `INSERT INTO emergency_event_recipients (
+           event_id, user_id, trusted_contact_id, contact_name, relationship,
+           email, phone_number, can_view_location_snapshot, channel,
+           delivery_status, sms_eligible, sms_delivery_status
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'EMAIL', $9, $10, $11)
+         RETURNING ${RECIPIENT_COLUMNS}`,
+        [
+          eventRow.id,
+          userId,
+          c.id,
+          c.contact_name,
+          c.relationship,
+          c.email,
+          c.phone_number,
+          Boolean(hasCoords && c.can_view_location),
+          initialRecipientStatus,
+          smsEligible,
+          initialSmsStatus,
+        ]
+      );
+      insertedRecipients.push(rec.rows[0]);
+    }
+
+    await client.query('COMMIT');
+
+    await recordUserActivity({
+      userId,
+      category: 'EMERGENCY',
+      title:
+        params.mode === 'CONFIRMATION_PENDING'
+          ? 'Emergency SOS countdown started'
+          : `Emergency SOS activated (${insertedRecipients.length} contact${
+              insertedRecipients.length === 1 ? '' : 's'
+            })`,
+      detail: params.wantsOfficial112
+        ? 'Includes optional manual 112 call workflow'
+        : 'Selected trusted contacts only',
+    });
+
+    const dto = mapEventRow(eventRow);
+    dto.recipients = insertedRecipients.map(mapRecipientRow);
+    return { success: true, idempotentReplay: false, event: dto };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+export const confirmEmergencyEvent = async (
+  userId: string,
+  eventId: string
+): Promise<
+  | { success: true; alreadyDispatched: boolean; event: EmergencyEventDTO }
+  | { success: false; code: 'NOT_FOUND' | 'INVALID_STATE'; error: string }
+> => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const evRes = await client.query<EventRow>(
+      `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      [eventId, userId]
+    );
+    if (evRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { success: false, code: 'NOT_FOUND', error: 'Emergency event not found' };
+    }
+
+    const row = evRes.rows[0];
+    if (row.status === 'CANCELLED' || row.status === 'RESOLVED') {
+      await client.query('ROLLBACK');
+      return {
+        success: false,
+        code: 'INVALID_STATE',
+        error: `Cannot confirm an emergency event that is already ${row.status.toLowerCase()}.`,
+      };
+    }
+
+    if (row.status !== 'CONFIRMATION_PENDING') {
+      const recs = await client.query<RecipientRow>(
+        `SELECT ${RECIPIENT_COLUMNS} FROM emergency_event_recipients WHERE event_id = $1 ORDER BY created_at ASC`,
+        [eventId]
+      );
+      await client.query('COMMIT');
+      const dto = mapEventRow(row);
+      dto.recipients = recs.rows.map(mapRecipientRow);
+      return { success: true, alreadyDispatched: true, event: dto };
+    }
+
+    const recCountRes = await client.query<{ count: string }>(
+      `SELECT count(*) FROM emergency_event_recipients WHERE event_id = $1`,
+      [eventId]
+    );
+    const hasRecipients = parseInt(recCountRes.rows[0]?.count ?? '0', 10) > 0;
+    const nextStatus: EmergencyEventStatus = hasRecipients ? 'NOTIFICATIONS_QUEUED' : 'ACTIVE';
+
+    const updatedEv = await client.query<EventRow>(
+      `UPDATE emergency_events
+       SET status = $1, dispatched_at = NOW(), updated_at = NOW()
+       WHERE id = $2
+       RETURNING ${EVENT_COLUMNS}`,
+      [nextStatus, eventId]
+    );
+
+    if (hasRecipients) {
+      const smsConfigured = getSmsProviderStatus('SOS').configured;
+      await client.query(
+        `UPDATE emergency_event_recipients
+         SET delivery_status = 'QUEUED',
+             sms_delivery_status = CASE
+               WHEN sms_eligible = TRUE AND sms_delivery_status = 'PENDING'
+                 THEN ${smsConfigured ? "'QUEUED'" : "'UNCONFIGURED'"}
+               ELSE sms_delivery_status
+             END,
+             updated_at = NOW()
+         WHERE event_id = $1 AND delivery_status = 'PENDING'`,
+        [eventId]
+      );
+    }
+
+    const recs = await client.query<RecipientRow>(
+      `SELECT ${RECIPIENT_COLUMNS} FROM emergency_event_recipients WHERE event_id = $1 ORDER BY created_at ASC`,
+      [eventId]
+    );
+
+    await client.query('COMMIT');
+
+    await recordUserActivity({
+      userId,
+      category: 'EMERGENCY',
+      title: 'Emergency SOS confirmed & activated',
+      detail: hasRecipients
+        ? `Queued alerts for ${recs.rows.length} selected contact${recs.rows.length === 1 ? '' : 's'}`
+        : 'Official 112 device call workflow selected',
+    });
+
+    const dto = mapEventRow(updatedEv.rows[0]);
+    dto.recipients = recs.rows.map(mapRecipientRow);
+    return { success: true, alreadyDispatched: false, event: dto };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+export const cancelEmergencyEvent = async (
+  userId: string,
+  eventId: string
+): Promise<
+  | { success: true; event: EmergencyEventDTO }
+  | { success: false; code: 'NOT_FOUND' | 'ALREADY_DISPATCHED'; error: string }
+> => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const evRes = await client.query<EventRow>(
+      `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      [eventId, userId]
+    );
+    if (evRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { success: false, code: 'NOT_FOUND', error: 'Emergency event not found' };
+    }
+
+    const row = evRes.rows[0];
+    if (row.status === 'CANCELLED') {
+      await client.query('COMMIT');
+      return { success: true, event: mapEventRow(row) };
+    }
+
+    if (row.status !== 'CONFIRMATION_PENDING') {
+      await client.query('ROLLBACK');
+      return {
+        success: false,
+        code: 'ALREADY_DISPATCHED',
+        error:
+          'Notifications have already been dispatched and cannot be retracted. Use Resolve to mark yourself safe.',
+      };
+    }
+
+    const updated = await client.query<EventRow>(
+      `UPDATE emergency_events
+       SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW()
+       WHERE id = $1
+       RETURNING ${EVENT_COLUMNS}`,
+      [eventId]
+    );
+
+    await client.query('COMMIT');
+
+    await recordUserActivity({
+      userId,
+      category: 'EMERGENCY',
+      title: 'Emergency SOS cancelled during countdown',
+      detail: 'No notifications were sent',
+    });
+
+    return { success: true, event: mapEventRow(updated.rows[0]) };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+export const resolveEmergencyEvent = async (
+  userId: string,
+  eventId: string
+): Promise<
+  | { success: true; event: EmergencyEventDTO; deliveredRecipients: RecipientRow[] }
+  | { success: false; code: 'NOT_FOUND' | 'INVALID_STATE'; error: string }
+> => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const evRes = await client.query<EventRow>(
+      `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      [eventId, userId]
+    );
+    if (evRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { success: false, code: 'NOT_FOUND', error: 'Emergency event not found' };
+    }
+
+    const row = evRes.rows[0];
+    if (row.status === 'CANCELLED' || row.status === 'CONFIRMATION_PENDING') {
+      await client.query('ROLLBACK');
+      return {
+        success: false,
+        code: 'INVALID_STATE',
+        error: `Event in state ${row.status} cannot be resolved.`,
+      };
+    }
+
+    const updated =
+      row.status === 'RESOLVED'
+        ? row
+        : (
+            await client.query<EventRow>(
+              `UPDATE emergency_events
+               SET status = 'RESOLVED', resolved_at = NOW(), updated_at = NOW()
+               WHERE id = $1
+               RETURNING ${EVENT_COLUMNS}`,
+              [eventId]
+            )
+          ).rows[0];
+
+    const deliveredRes = await client.query<RecipientRow>(
+      `SELECT ${RECIPIENT_COLUMNS}
+       FROM emergency_event_recipients
+       WHERE event_id = $1
+         AND (delivery_status IN ('DELIVERED', 'ACKNOWLEDGED') OR sms_delivery_status = 'DELIVERED')`,
+      [eventId]
+    );
+
+    await client.query('COMMIT');
+
+    if (row.status !== 'RESOLVED') {
+      await recordUserActivity({
+        userId,
+        category: 'EMERGENCY',
+        title: 'Emergency SOS marked resolved',
+        detail: `Event ${eventId.slice(0, 8)} closed safely`,
+      });
+    }
+
+    return {
+      success: true,
+      event: mapEventRow(updated),
+      deliveredRecipients: deliveredRes.rows,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+// -----------------------------------------------------------------
+// Atomic Dispatch / Retry Locking & Event Status Recomputation
+// -----------------------------------------------------------------
+
+export const claimQueuedRecipients = async (
+  eventId: string
+): Promise<{ event: EventRow; recipients: RecipientRow[] } | null> => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const evRes = await client.query<EventRow>(
+      `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 FOR SHARE`,
+      [eventId]
+    );
+    if (evRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    const recRes = await client.query<RecipientRow>(
+      `UPDATE emergency_event_recipients
+       SET delivery_status = CASE WHEN delivery_status = 'QUEUED' THEN 'SENDING' ELSE delivery_status END,
+           attempt_count = CASE WHEN delivery_status = 'QUEUED' THEN attempt_count + 1 ELSE attempt_count END,
+           last_attempt_at = CASE WHEN delivery_status = 'QUEUED' THEN NOW() ELSE last_attempt_at END,
+           sms_delivery_status = CASE WHEN sms_delivery_status = 'QUEUED' THEN 'SENDING' ELSE sms_delivery_status END,
+           sms_attempt_count = CASE WHEN sms_delivery_status = 'QUEUED' THEN sms_attempt_count + 1 ELSE sms_attempt_count END,
+           sms_last_attempt_at = CASE WHEN sms_delivery_status = 'QUEUED' THEN NOW() ELSE sms_last_attempt_at END,
+           updated_at = NOW()
+       WHERE event_id = $1 AND (delivery_status = 'QUEUED' OR sms_delivery_status = 'QUEUED')
+       RETURNING ${RECIPIENT_COLUMNS}`,
+      [eventId]
+    );
+
+    await client.query('COMMIT');
+    return { event: evRes.rows[0], recipients: recRes.rows };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+export const claimRecipientForRetry = async (
+  userId: string,
+  eventId: string,
+  recipientId: string,
+  channelFilter: 'ALL_FAILED' | 'EMAIL' | 'SMS' = 'ALL_FAILED'
+): Promise<
+  | {
+      success: true;
+      event: EventRow;
+      recipient: RecipientRow;
+      retryEmail: boolean;
+      retrySms: boolean;
+    }
+  | { success: false; code: 'NOT_FOUND' | 'CONFLICT'; error: string }
+> => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const evRes = await client.query<EventRow>(
+      `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR SHARE`,
+      [eventId, userId]
+    );
+    if (evRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { success: false, code: 'NOT_FOUND', error: 'Emergency event not found' };
+    }
+
+    const recCheck = await client.query<RecipientRow>(
+      `SELECT ${RECIPIENT_COLUMNS}
+       FROM emergency_event_recipients
+       WHERE id = $1 AND event_id = $2 AND user_id = $3
+       FOR UPDATE`,
+      [recipientId, eventId, userId]
+    );
+    if (recCheck.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { success: false, code: 'NOT_FOUND', error: 'Recipient record not found' };
+    }
+
+    const row = recCheck.rows[0];
+    const retryEmail =
+      (channelFilter === 'ALL_FAILED' || channelFilter === 'EMAIL') &&
+      row.delivery_status === 'FAILED';
+    const retrySms =
+      (channelFilter === 'ALL_FAILED' || channelFilter === 'SMS') &&
+      row.sms_eligible &&
+      (row.sms_delivery_status === 'FAILED' || row.sms_delivery_status === 'UNKNOWN');
+
+    if (!retryEmail && !retrySms) {
+      await client.query('ROLLBACK');
+      return {
+        success: false,
+        code: 'CONFLICT',
+        error: `Retry unavailable without duplicating delivered channels (Email: ${row.delivery_status}, SMS: ${row.sms_delivery_status}).`,
+      };
+    }
+
+    const updated = await client.query<RecipientRow>(
+      `UPDATE emergency_event_recipients
+       SET delivery_status = CASE WHEN $2 THEN 'SENDING' ELSE delivery_status END,
+           attempt_count = CASE WHEN $2 THEN attempt_count + 1 ELSE attempt_count END,
+           last_attempt_at = CASE WHEN $2 THEN NOW() ELSE last_attempt_at END,
+           last_error = CASE WHEN $2 THEN NULL ELSE last_error END,
+           sms_delivery_status = CASE WHEN $3 THEN 'SENDING' ELSE sms_delivery_status END,
+           sms_attempt_count = CASE WHEN $3 THEN sms_attempt_count + 1 ELSE sms_attempt_count END,
+           sms_last_attempt_at = CASE WHEN $3 THEN NOW() ELSE sms_last_attempt_at END,
+           sms_last_error = CASE WHEN $3 THEN NULL ELSE sms_last_error END,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING ${RECIPIENT_COLUMNS}`,
+      [recipientId, retryEmail, retrySms]
+    );
+
+    await client.query('COMMIT');
+    return {
+      success: true,
+      event: evRes.rows[0],
+      recipient: updated.rows[0],
+      retryEmail,
+      retrySms,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+export const saveRecipientDeliveryOutcome = async (params: {
+  recipientId: string;
+  eventId: string;
+  channel?: 'EMAIL' | 'SMS';
+  attemptNumber: number;
+  success: boolean;
+  deliveryState?: 'ACCEPTED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'UNKNOWN' | 'UNCONFIGURED';
+  unconfigured?: boolean;
+  messageId?: string;
+  errorMessage?: string;
+  ackTokenHash?: string;
+  ackTokenExpiresAt?: Date;
+}): Promise<void> => {
+  const channel = params.channel ?? 'EMAIL';
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const resolvedState = params.unconfigured
+      ? 'UNAVAILABLE'
+      : params.deliveryState
+        ? params.deliveryState === 'UNCONFIGURED'
+          ? 'UNAVAILABLE'
+          : params.deliveryState
+        : params.success
+          ? 'DELIVERED'
+          : 'FAILED';
+
+    await client.query(
+      `INSERT INTO emergency_notification_attempts (
+         recipient_id, event_id, attempt_number, channel, status,
+         provider_message_id, error_message, completed_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())`,
+      [
+        params.recipientId,
+        params.eventId,
+        params.attemptNumber,
+        channel,
+        resolvedState,
+        params.messageId ?? null,
+        params.errorMessage ?? null,
+      ]
+    );
+
+    if (params.success && params.ackTokenHash && params.ackTokenExpiresAt) {
+      await client.query(
+        `INSERT INTO emergency_recipient_tokens (recipient_id, event_id, channel, token_hash, expires_at)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (token_hash) DO NOTHING`,
+        [params.recipientId, params.eventId, channel, params.ackTokenHash, params.ackTokenExpiresAt]
+      );
+    }
+
+    if (channel === 'EMAIL') {
+      if (params.success) {
+        await client.query(
+          `UPDATE emergency_event_recipients
+           SET delivery_status = CASE WHEN delivery_status = 'ACKNOWLEDGED' THEN 'ACKNOWLEDGED' ELSE 'DELIVERED' END,
+               delivered_at = COALESCE(delivered_at, NOW()),
+               last_error = NULL,
+               ack_token_hash = COALESCE(ack_token_hash, $1),
+               ack_token_expires_at = COALESCE(ack_token_expires_at, $2),
+               updated_at = NOW()
+           WHERE id = $3`,
+          [params.ackTokenHash ?? null, params.ackTokenExpiresAt ?? null, params.recipientId]
+        );
+      } else {
+        await client.query(
+          `UPDATE emergency_event_recipients
+           SET delivery_status = 'FAILED',
+               last_error = $1,
+               updated_at = NOW()
+           WHERE id = $2`,
+          [params.errorMessage || 'Email delivery failed.', params.recipientId]
+        );
+      }
+    } else {
+      const nextSmsStatus: SmsDeliveryStatus = params.unconfigured
+        ? 'UNCONFIGURED'
+        : params.deliveryState && params.deliveryState !== 'UNCONFIGURED'
+          ? params.deliveryState
+          : params.success
+            ? 'ACCEPTED'
+            : 'FAILED';
+      const setDeliveredAt = nextSmsStatus === 'DELIVERED';
+      await client.query(
+        `UPDATE emergency_event_recipients
+         SET sms_delivery_status = $1::varchar,
+             sms_delivered_at = CASE WHEN $2::boolean THEN COALESCE(sms_delivered_at, NOW()) ELSE sms_delivered_at END,
+             sms_provider_message_id = COALESCE($3::varchar, sms_provider_message_id),
+             sms_last_error = CASE WHEN $4::boolean THEN NULL ELSE $5::text END,
+             ack_token_hash = COALESCE(ack_token_hash, $6::varchar),
+             ack_token_expires_at = COALESCE(ack_token_expires_at, $7::timestamptz),
+             updated_at = NOW()
+         WHERE id = $8::uuid`,
+        [
+          nextSmsStatus,
+          setDeliveredAt,
+          params.messageId ?? null,
+          params.success,
+          params.unconfigured
+            ? (params.errorMessage ?? 'SMS provider not configured')
+            : params.success
+              ? null
+              : (params.errorMessage || 'SMS delivery failed.'),
+          params.success ? (params.ackTokenHash ?? null) : null,
+          params.success ? (params.ackTokenExpiresAt ?? null) : null,
+          params.recipientId,
+        ]
+      );
+    }
+
+    // Recompute aggregate parent status across all enabled channels (Email + active/failed SMS)
+    const allRecs = await client.query<{
+      delivery_status: RecipientDeliveryStatus;
+      sms_eligible: boolean;
+      sms_delivery_status: SmsDeliveryStatus;
+    }>(
+      `SELECT delivery_status, sms_eligible, sms_delivery_status
+       FROM emergency_event_recipients
+       WHERE event_id = $1`,
+      [params.eventId]
+    );
+
+    if (allRecs.rows.length > 0) {
+      const outcomes: ('IN_FLIGHT' | 'DELIVERED' | 'FAILED')[] = [];
+      for (const r of allRecs.rows) {
+        if (['QUEUED', 'SENDING', 'PENDING'].includes(r.delivery_status)) {
+          outcomes.push('IN_FLIGHT');
+        } else if (r.delivery_status === 'DELIVERED' || r.delivery_status === 'ACKNOWLEDGED') {
+          outcomes.push('DELIVERED');
+        } else {
+          outcomes.push('FAILED');
+        }
+
+        if (
+          r.sms_eligible &&
+          r.sms_delivery_status !== 'NOT_APPLICABLE' &&
+          r.sms_delivery_status !== 'UNCONFIGURED'
+        ) {
+          if (['QUEUED', 'SENDING', 'PENDING'].includes(r.sms_delivery_status)) {
+            outcomes.push('IN_FLIGHT');
+          } else if (['DELIVERED', 'ACCEPTED', 'SENT'].includes(r.sms_delivery_status)) {
+            outcomes.push('DELIVERED');
+          } else {
+            outcomes.push('FAILED');
+          }
+        }
+      }
+
+      const stillInFlight = outcomes.some((o) => o === 'IN_FLIGHT');
+      const deliveredCount = outcomes.filter((o) => o === 'DELIVERED').length;
+      const failedCount = outcomes.filter((o) => o === 'FAILED').length;
+
+      let nextEventStatus: EmergencyEventStatus = 'NOTIFICATIONS_QUEUED';
+      if (!stillInFlight) {
+        if (deliveredCount === outcomes.length && outcomes.length > 0) {
+          nextEventStatus = 'NOTIFICATIONS_DELIVERED';
+        } else if (failedCount === outcomes.length && outcomes.length > 0) {
+          nextEventStatus = 'NOTIFICATION_FAILURE';
+        } else if (deliveredCount > 0 && failedCount > 0) {
+          nextEventStatus = 'NOTIFICATIONS_PARTIALLY_DELIVERED';
+        }
+      }
+
+      await client.query(
+        `UPDATE emergency_events
+         SET status = $1, updated_at = NOW()
+         WHERE id = $2 AND status NOT IN ('RESOLVED', 'CANCELLED')`,
+        [nextEventStatus, params.eventId]
+      );
+    }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+// -----------------------------------------------------------------
+// Queries & History
+// -----------------------------------------------------------------
+
+export const getEmergencyEventsByUser = async (
+  userId: string,
+  limit = 25
+): Promise<EmergencyEventDTO[]> => {
+  const boundedLimit = Math.min(Math.max(limit, 1), 50);
+  const eventsRes = await pool.query<EventRow>(
+    `SELECT ${EVENT_COLUMNS}
+     FROM emergency_events
+     WHERE user_id = $1
+     ORDER BY activated_at DESC
+     LIMIT $2`,
+    [userId, boundedLimit]
+  );
+
+  if (eventsRes.rows.length === 0) return [];
+
+  const eventIds = eventsRes.rows.map((e) => e.id);
+  const recsRes = await pool.query<RecipientRow>(
+    `SELECT ${RECIPIENT_COLUMNS}
+     FROM emergency_event_recipients
+     WHERE event_id = ANY($1::uuid[])
+     ORDER BY created_at ASC`,
+    [eventIds]
+  );
+
+  const recsByEvent = new Map<string, EmergencyRecipientDTO[]>();
+  for (const r of recsRes.rows) {
+    const mapped = mapRecipientRow(r);
+    const list = recsByEvent.get(r.event_id) ?? [];
+    list.push(mapped);
+    recsByEvent.set(r.event_id, list);
+  }
+
+  return eventsRes.rows.map((row) => {
+    const dto = mapEventRow(row);
+    const recs = recsByEvent.get(row.id) ?? [];
+    dto.recipients = recs;
+    dto.recipientSummary = {
+      total: recs.length,
+      delivered: recs.filter((r) => r.deliveryStatus === 'DELIVERED' || r.deliveryStatus === 'ACKNOWLEDGED').length,
+      acknowledged: recs.filter((r) => r.deliveryStatus === 'ACKNOWLEDGED').length,
+      failed: recs.filter((r) => r.deliveryStatus === 'FAILED').length,
+      pending: recs.filter((r) => ['PENDING', 'QUEUED', 'SENDING'].includes(r.deliveryStatus)).length,
+    };
+    return dto;
+  });
+};
+
+export const getEmergencyEventDetails = async (
+  userId: string,
+  eventId: string
+): Promise<{ event: EmergencyEventDTO; attempts: EmergencyAttemptDTO[] } | null> => {
+  const evRes = await pool.query<EventRow>(
+    `SELECT ${EVENT_COLUMNS}
+     FROM emergency_events
+     WHERE id = $1 AND user_id = $2
+     LIMIT 1`,
+    [eventId, userId]
+  );
+  if (evRes.rows.length === 0) return null;
+
+  const [recRes, attRes] = await Promise.all([
+    pool.query<RecipientRow>(
+      `SELECT ${RECIPIENT_COLUMNS}
+       FROM emergency_event_recipients
+       WHERE event_id = $1
+       ORDER BY created_at ASC`,
+      [eventId]
+    ),
+    pool.query<AttemptRow>(
+      `SELECT id, recipient_id, event_id, attempt_number, channel, status,
+              provider_message_id, error_message, created_at, completed_at
+       FROM emergency_notification_attempts
+       WHERE event_id = $1
+       ORDER BY created_at DESC`,
+      [eventId]
+    ),
+  ]);
+
+  const dto = mapEventRow(evRes.rows[0]);
+  dto.recipients = recRes.rows.map(mapRecipientRow);
+  return {
+    event: dto,
+    attempts: attRes.rows.map(mapAttemptRow),
+  };
+};
+
+// -----------------------------------------------------------------
+// Public Recipient Acknowledgement (Token-Authenticated)
+// -----------------------------------------------------------------
+
+export const getEmergencyAckPreview = async (rawToken: string) => {
+  const trimmed = rawToken.trim();
+  if (trimmed.length < 32) {
+    return { valid: false as const, error: 'Invalid emergency acknowledgement link.' };
+  }
+  const tokenHash = hashAckToken(trimmed);
+  const res = await pool.query<{
+    recipient_id: string;
+    contact_name: string;
+    delivery_status: RecipientDeliveryStatus;
+    acknowledged_at: Date | null;
+    ack_token_expires_at: Date | null;
+    can_view_location_snapshot: boolean;
+    event_id: string;
+    event_status: EmergencyEventStatus;
+    activated_at: Date;
+    resolved_at: Date | null;
+    share_location: boolean;
+    location_lat: number | null;
+    location_lng: number | null;
+    location_accuracy_meters: number | null;
+    location_label: string | null;
+    note: string | null;
+    requester_name: string;
+    requester_phone: string | null;
+    token_expires_at: Date | null;
+  }>(
+    `SELECT eer.id AS recipient_id, eer.contact_name, eer.delivery_status,
+            eer.acknowledged_at, eer.ack_token_expires_at, eer.can_view_location_snapshot,
+            ee.id AS event_id, ee.status AS event_status, ee.activated_at, ee.resolved_at,
+            ee.share_location, ee.location_lat, ee.location_lng, ee.location_accuracy_meters,
+            ee.location_label, ee.note,
+            u.full_name AS requester_name, u.phone_number AS requester_phone,
+            ert.expires_at AS token_expires_at
+     FROM emergency_event_recipients eer
+     JOIN emergency_events ee ON ee.id = eer.event_id
+     JOIN users u ON u.id = eer.user_id
+     LEFT JOIN emergency_recipient_tokens ert
+       ON ert.recipient_id = eer.id AND ert.token_hash = $1
+     WHERE eer.ack_token_hash = $1 OR ert.token_hash = $1
+     LIMIT 1`,
+    [tokenHash]
+  );
+
+  if (res.rows.length === 0) {
+    return { valid: false as const, error: 'This acknowledgement link is invalid or unavailable.' };
+  }
+
+  const row = res.rows[0];
+  const effectiveExpires = row.token_expires_at || row.ack_token_expires_at;
+  if (effectiveExpires && new Date() > new Date(effectiveExpires)) {
+    return { valid: false as const, error: 'This acknowledgement link has expired.' };
+  }
+
+  const permitMap =
+    Boolean(row.share_location) &&
+    Boolean(row.can_view_location_snapshot) &&
+    row.location_lat !== null &&
+    row.location_lng !== null;
+
+  return {
+    valid: true as const,
+    acknowledgement: {
+      eventId: row.event_id,
+      requesterName: row.requester_name,
+      requesterPhone: row.requester_phone ?? null,
+      contactName: row.contact_name,
+      eventStatus: row.event_status,
+      activatedAt: new Date(row.activated_at).toISOString(),
+      resolvedAt: row.resolved_at ? new Date(row.resolved_at).toISOString() : null,
+      note: row.note,
+      alreadyAcknowledged: row.delivery_status === 'ACKNOWLEDGED',
+      acknowledgedAt: row.acknowledged_at ? new Date(row.acknowledged_at).toISOString() : null,
+      locationLat: permitMap ? row.location_lat : null,
+      locationLng: permitMap ? row.location_lng : null,
+      locationAccuracyMeters: permitMap ? row.location_accuracy_meters : null,
+      mapUrl: permitMap
+        ? `https://www.openstreetmap.org/?mlat=${row.location_lat}&mlon=${row.location_lng}#map=16/${row.location_lat}/${row.location_lng}`
+        : null,
+      locationLabel: permitMap ? row.location_label : null,
+    },
+  };
+};
+
+export const acknowledgeEmergencyAlert = async (rawToken: string) => {
+  const trimmed = rawToken.trim();
+  if (trimmed.length < 32) {
+    return { success: false as const, error: 'Invalid emergency acknowledgement link.' };
+  }
+  const tokenHash = hashAckToken(trimmed);
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+    const res = await client.query<{
+      id: string;
+      event_id: string;
+      user_id: string;
+      contact_name: string;
+      delivery_status: RecipientDeliveryStatus;
+      acknowledged_at: Date | null;
+      ack_token_expires_at: Date | null;
+      requester_name: string;
+      token_expires_at: Date | null;
+    }>(
+      `SELECT eer.id, eer.event_id, eer.user_id, eer.contact_name,
+              eer.delivery_status, eer.acknowledged_at, eer.ack_token_expires_at,
+              u.full_name AS requester_name,
+              ert.expires_at AS token_expires_at
+       FROM emergency_event_recipients eer
+       JOIN users u ON u.id = eer.user_id
+       LEFT JOIN emergency_recipient_tokens ert
+         ON ert.recipient_id = eer.id AND ert.token_hash = $1
+       WHERE eer.ack_token_hash = $1 OR ert.token_hash = $1
+       LIMIT 1
+       FOR UPDATE OF eer`,
+      [tokenHash]
+    );
+
+    if (res.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { success: false as const, error: 'Acknowledgement link is invalid or unavailable.' };
+    }
+
+    const row = res.rows[0];
+    const effectiveExpires = row.token_expires_at || row.ack_token_expires_at;
+    if (effectiveExpires && new Date() > new Date(effectiveExpires)) {
+      await client.query('ROLLBACK');
+      return { success: false as const, error: 'This acknowledgement link has expired.' };
+    }
+
+    const updated = await client.query<{ acknowledged_at: Date }>(
+      `UPDATE emergency_event_recipients
+       SET delivery_status = 'ACKNOWLEDGED',
+           acknowledged_at = COALESCE(acknowledged_at, NOW()),
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING acknowledged_at`,
+      [row.id]
+    );
+
+    await client.query('COMMIT');
+
+    if (row.delivery_status !== 'ACKNOWLEDGED') {
+      await recordUserActivity({
+        userId: row.user_id,
+        category: 'EMERGENCY',
+        title: `Emergency alert acknowledged by ${row.contact_name}`,
+        detail: `Event ${row.event_id.slice(0, 8)} confirmed received`,
+      });
+    }
+
+    return {
+      success: true as const,
+      contactName: row.contact_name,
+      requesterName: row.requester_name,
+      acknowledgedAt: new Date(updated.rows[0].acknowledged_at).toISOString(),
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+/**
+ * Updates carrier SMS status when MSG91 posts an authenticated Delivery Report webhook.
+ */
+export const updateSmsDeliveryStatusFromWebhook = async (params: {
+  providerMessageId: string;
+  status: 'SENT' | 'DELIVERED' | 'FAILED' | 'UNKNOWN';
+  errorMessage?: string | null;
+}): Promise<{ updated: boolean; recipientId?: string }> => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const res = await client.query<{
+      id: string;
+      event_id: string;
+    }>(
+      `UPDATE emergency_event_recipients
+       SET sms_delivery_status = $1::varchar,
+           sms_delivered_at = CASE WHEN $1::text = 'DELIVERED' THEN COALESCE(sms_delivered_at, NOW()) ELSE sms_delivered_at END,
+           sms_last_error = CASE WHEN $1::text = 'FAILED' THEN COALESCE($2::text, 'Carrier reported SMS delivery failure.') WHEN $1::text = 'DELIVERED' THEN NULL ELSE sms_last_error END,
+           updated_at = NOW()
+       WHERE sms_provider_message_id = $3::varchar
+       RETURNING id, event_id`,
+      [params.status, params.errorMessage ?? null, params.providerMessageId]
+    );
+
+    if (res.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { updated: false };
+    }
+
+    const row = res.rows[0];
+    if (params.status === 'FAILED') {
+      const allRecs = await client.query<{
+        delivery_status: RecipientDeliveryStatus;
+        sms_eligible: boolean;
+        sms_delivery_status: SmsDeliveryStatus;
+      }>(
+        `SELECT delivery_status, sms_eligible, sms_delivery_status
+         FROM emergency_event_recipients
+         WHERE event_id = $1`,
+        [row.event_id]
+      );
+      const hasSuccess = allRecs.rows.some(
+        (r) =>
+          ['DELIVERED', 'ACKNOWLEDGED'].includes(r.delivery_status) ||
+          (r.sms_eligible && ['DELIVERED', 'ACCEPTED', 'SENT'].includes(r.sms_delivery_status))
+      );
+      await client.query(
+        `UPDATE emergency_events
+         SET status = $1, updated_at = NOW()
+         WHERE id = $2 AND status NOT IN ('RESOLVED', 'CANCELLED')`,
+        [hasSuccess ? 'NOTIFICATIONS_PARTIALLY_DELIVERED' : 'NOTIFICATION_FAILURE', row.event_id]
+      );
+    }
+
+    await client.query('COMMIT');
+    return { updated: true, recipientId: row.id };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+};
