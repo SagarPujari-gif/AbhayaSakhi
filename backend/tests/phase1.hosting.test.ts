@@ -274,6 +274,11 @@ describe('Phase 1: Express Production Hosting & Security', () => {
       assert(csp.length > 0, 'Content-Security-Policy header must be present');
       assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
       assert.equal(res.headers.get('cross-origin-resource-policy'), 'cross-origin');
+      assert.equal(
+        res.headers.get('referrer-policy'),
+        'strict-origin-when-cross-origin',
+        'Referrer-Policy must send origin on cross-origin OSM tile requests without leaking URL paths/tokens'
+      );
 
       const directives = new Map<string, string>();
       for (const rawDirective of csp.split(';')) {

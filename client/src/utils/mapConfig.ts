@@ -1,60 +1,40 @@
 import { geocodeLocationApi, getSafeExitRouteApi } from '../services/api';
 import type { GeocodeResult, SafeExitRouteResult } from '../types/auth';
+import {
+  buildTileProviders,
+  type TileProviderConfig,
+  type TileStyle,
+} from './tileProviders';
 
-export interface TileProviderConfig {
-  id: 'primary' | 'fallback';
-  name: string;
-  shortLabel: string;
-  url: string;
-  attribution: string;
-  subdomains?: string | string[];
-  maxZoom: number;
-  detectRetina: boolean;
-}
+export {
+  buildTileProviders,
+  createTileBatchState,
+  DEFAULT_FALLBACK_TILE_ATTRIBUTION,
+  DEFAULT_FALLBACK_TILE_URL,
+  DEFAULT_PRIMARY_TILE_ATTRIBUTION,
+  DEFAULT_PRIMARY_TILE_URL,
+  DEFAULT_TILE_REFERRER_POLICY,
+  finishTileLoadBatch,
+  recordTileError,
+  recordTileLoadSuccess,
+  TILE_FAILURE_SWITCH_THRESHOLD,
+  type TileBatchState,
+  type TileProviderConfig,
+  type TileReferrerPolicy,
+  type TileStyle,
+} from './tileProviders';
 
-const DEFAULT_PRIMARY_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const DEFAULT_PRIMARY_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const { primary: PRIMARY_TILE_PROVIDER, fallback: BACKUP_TILE_PROVIDER } = buildTileProviders({
+  VITE_MAP_TILE_URL: import.meta.env?.VITE_MAP_TILE_URL,
+  VITE_MAP_TILE_ATTRIBUTION: import.meta.env?.VITE_MAP_TILE_ATTRIBUTION,
+  VITE_MAP_FALLBACK_TILE_URL: import.meta.env?.VITE_MAP_FALLBACK_TILE_URL,
+  VITE_MAP_FALLBACK_TILE_ATTRIBUTION: import.meta.env?.VITE_MAP_FALLBACK_TILE_ATTRIBUTION,
+  VITE_MAP_TILE_MAX_ZOOM: import.meta.env?.VITE_MAP_TILE_MAX_ZOOM,
+});
 
-const DEFAULT_FALLBACK_URL = 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png';
-const DEFAULT_FALLBACK_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, Tiles style by <a href="https://www.hotosm.org/">Humanitarian OpenStreetMap Team</a>';
+export { BACKUP_TILE_PROVIDER, PRIMARY_TILE_PROVIDER };
 
-const parseMaxZoom = (): number => {
-  const raw = Number(import.meta.env?.VITE_MAP_TILE_MAX_ZOOM);
-  return Number.isFinite(raw) && raw >= 12 && raw <= 20 ? Math.round(raw) : 19;
-};
-
-const envString = (value: unknown, fallback: string): string =>
-  typeof value === 'string' && value.trim().length > 0 ? value.trim() : fallback;
-
-const MAX_ZOOM = parseMaxZoom();
-const PRIMARY_URL = envString(import.meta.env?.VITE_MAP_TILE_URL, DEFAULT_PRIMARY_URL);
-const FALLBACK_URL = envString(import.meta.env?.VITE_MAP_FALLBACK_TILE_URL, DEFAULT_FALLBACK_URL);
-
-export const PRIMARY_TILE_PROVIDER: TileProviderConfig = {
-  id: 'primary',
-  name: 'OpenStreetMap Standard',
-  shortLabel: 'OpenStreetMap',
-  url: PRIMARY_URL,
-  attribution: envString(import.meta.env?.VITE_MAP_TILE_ATTRIBUTION, DEFAULT_PRIMARY_ATTRIBUTION),
-  subdomains: PRIMARY_URL.includes('{s}') ? ['a', 'b', 'c'] : undefined,
-  maxZoom: MAX_ZOOM,
-  detectRetina: PRIMARY_URL.includes('{r}'),
-};
-
-export const BACKUP_TILE_PROVIDER: TileProviderConfig = {
-  id: 'fallback',
-  name: 'OpenStreetMap Humanitarian (HOT)',
-  shortLabel: 'OSM Humanitarian',
-  url: FALLBACK_URL,
-  attribution: envString(import.meta.env?.VITE_MAP_FALLBACK_TILE_ATTRIBUTION, DEFAULT_FALLBACK_ATTRIBUTION),
-  subdomains: FALLBACK_URL.includes('{s}') ? ['a', 'b', 'c'] : undefined,
-  maxZoom: MAX_ZOOM,
-  detectRetina: FALLBACK_URL.includes('{r}'),
-};
-
-export function getTileProviderConfig(style: 'primary' | 'fallback'): TileProviderConfig {
+export function getTileProviderConfig(style: TileStyle): TileProviderConfig {
   return style === 'fallback' ? BACKUP_TILE_PROVIDER : PRIMARY_TILE_PROVIDER;
 }
 

@@ -42,6 +42,8 @@ export const createApp = (options?: CreateAppOptions): Application => {
   // Security headers and restrictive Content Security Policy for same-origin + OpenStreetMap + Google Fonts
   app.use(
     helmet({
+      // Origin-only cross-site Referer complies with OpenStreetMap Tile Usage Policy without leaking query tokens
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
       crossOriginResourcePolicy: { policy: 'cross-origin' }, // Allows client to render avatar images
       contentSecurityPolicy: {
         directives: {

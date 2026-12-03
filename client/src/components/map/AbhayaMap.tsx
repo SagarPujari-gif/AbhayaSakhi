@@ -10,7 +10,14 @@ import {
   Navigation,
   Plus,
 } from 'lucide-react';
-import { getTileProviderConfig } from '../../utils/mapConfig';
+import {
+  createTileBatchState,
+  finishTileLoadBatch,
+  getTileProviderConfig,
+  recordTileError,
+  recordTileLoadSuccess,
+  type TileBatchState,
+} from '../../utils/mapConfig';
 import { useMapFullscreen } from '../../hooks/useMapFullscreen';
 
 export interface AbhayaMapMarker {
@@ -143,7 +150,9 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
 
   const [tilesLoading, setTilesLoading] = useState(true);
   const [tileNotice, setTileNotice] = useState<string | null>(null);
-  const tileErrorCountRef = useRef(0);
+  const [tileReloadNonce, setTileReloadNonce] = useState(0);
+  const switchedToFallbackRef = useRef(false);
+  const tileBatchRef = useRef<TileBatchState>(createTileBatchState('primary'));
   const appliedFitKeyRef = useRef<string | number | undefined>(undefined);
   const lastInitialCenterRef = useRef<[number, number] | null>(null);
 
@@ -233,7 +242,7 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Swap/attach tile layer smoothly when activeTileStyle changes
+  // Swap/attach tile layer smoothly when activeTileStyle or retry nonce changes
   useEffect(() => {
     const map = leafletMapRef.current;
     if (!map) return;
@@ -244,33 +253,47 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
       tileLayerRef.current = null;
     }
 
-    tileErrorCountRef.current = 0;
+    const initialBatch = createTileBatchState(
+      activeTileStyle,
+      activeTileStyle === 'fallback' && switchedToFallbackRef.current
+    );
+    switchedToFallbackRef.current = false;
+    tileBatchRef.current = initialBatch;
     setTilesLoading(true);
-    setTileNotice(null);
+    setTileNotice(initialBatch.notice);
 
     const layer = L.tileLayer(cfg.url, {
       attribution: cfg.attribution,
       subdomains: cfg.subdomains ?? 'abc',
       maxZoom: cfg.maxZoom,
       detectRetina: cfg.detectRetina,
+      referrerPolicy: cfg.referrerPolicy,
     });
 
     layer.on('loading', () => setTilesLoading(true));
+    layer.on('tileload', () => {
+      const next = recordTileLoadSuccess(tileBatchRef.current);
+      tileBatchRef.current = next;
+      setTileNotice(next.notice);
+    });
     layer.on('load', () => {
       setTilesLoading(false);
-      tileErrorCountRef.current = 0;
-      setTileNotice(null);
+      const next = finishTileLoadBatch(tileBatchRef.current);
+      tileBatchRef.current = next;
+      setTileNotice(next.notice);
     });
     layer.on('tileerror', () => {
-      tileErrorCountRef.current += 1;
-      if (tileErrorCountRef.current >= 4) {
-        if (activeTileStyle === 'primary') {
-          setTileStyle('fallback');
-        } else {
-          setTilesLoading(false);
-          setTileNotice('Street map tiles failed to load from both OpenStreetMap providers. Check network connectivity or retry.');
-        }
+      const transition = recordTileError(tileBatchRef.current);
+      tileBatchRef.current = transition.nextState;
+      if (transition.switchToStyle) {
+        switchedToFallbackRef.current = true;
+        setTileStyle(transition.switchToStyle);
+        return;
       }
+      if (transition.stopLoadingSpinner) {
+        setTilesLoading(false);
+      }
+      setTileNotice(transition.nextState.notice);
     });
 
     layer.addTo(map);
@@ -278,7 +301,7 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
 
     const settle = window.setTimeout(() => setTilesLoading(false), 4500);
     return () => window.clearTimeout(settle);
-  }, [activeTileStyle, setTileStyle]);
+  }, [activeTileStyle, setTileStyle, tileReloadNonce]);
 
   // Synchronize center/zoom when not actively following a GPS target and no explicit fitBounds overrides
   useEffect(() => {
@@ -404,8 +427,23 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
 
       {/* Non-blocking tile degradation banner */}
       {tileNotice && (
-        <div className="absolute bottom-10 left-2.5 z-[460] max-w-xs rounded-lg bg-amber-50/95 border border-amber-300 px-3 py-1.5 text-[11px] font-medium text-amber-900 shadow-sm">
-          {tileNotice}
+        <div className="absolute bottom-10 left-2.5 z-[460] flex max-w-xs items-center gap-2 rounded-lg bg-amber-50/95 border border-amber-300 px-3 py-1.5 text-[11px] font-medium text-amber-900 shadow-sm">
+          <span>{tileNotice}</span>
+          <button
+            type="button"
+            onClick={() => {
+              switchedToFallbackRef.current = false;
+              setTileNotice(null);
+              if (activeTileStyle === 'fallback') {
+                setTileStyle('primary');
+              } else {
+                setTileReloadNonce((prev) => prev + 1);
+              }
+            }}
+            className="shrink-0 rounded bg-amber-900/10 px-2 py-0.5 text-[10px] font-semibold text-amber-950 hover:bg-amber-900/20"
+          >
+            Retry
+          </button>
         </div>
       )}
 
