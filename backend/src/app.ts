@@ -130,8 +130,12 @@ export const createApp = (options?: CreateAppOptions): Application => {
         index: false,
         setHeaders: (res, filePath) => {
           res.setHeader('X-Content-Type-Options', 'nosniff');
-          if (path.basename(filePath) === 'index.html') {
+          const fileName = path.basename(filePath);
+          if (fileName === 'index.html' || fileName === 'sw.js') {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            if (fileName === 'sw.js') {
+              res.setHeader('Service-Worker-Allowed', '/');
+            }
           } else if (filePath.includes(assetsSegment)) {
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
           } else {

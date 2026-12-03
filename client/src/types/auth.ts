@@ -120,6 +120,16 @@ export type SmsDeliveryStatus =
   | 'FAILED'
   | 'UNKNOWN';
 
+export type RealtimeDeliveryStatus =
+  | 'NOT_APPLICABLE'
+  | 'PENDING'
+  | 'QUEUED'
+  | 'SENT_TO_PUSH_SERVICE'
+  | 'SOCKET_DELIVERED_TO_CONNECTED_SESSION'
+  | 'ACKNOWLEDGED'
+  | 'FAILED'
+  | 'EXPIRED';
+
 export interface EmergencyRecipient {
   id: string;
   eventId: string;
@@ -138,6 +148,15 @@ export interface EmergencyRecipient {
   smsProviderMessageId?: string | null;
   smsLastError?: string | null;
   smsStatus: SmsDeliveryStatus | 'UNAVAILABLE_NO_PROVIDER';
+  realtimeDeliveryStatus?: RealtimeDeliveryStatus;
+  realtimeAttemptCount?: number;
+  realtimeMaxAttempts?: number;
+  realtimeNextRetryAt?: string | null;
+  realtimeLastAttemptAt?: string | null;
+  pushSentAt?: string | null;
+  socketDeliveredAt?: string | null;
+  realtimeLastError?: string | null;
+  expiresAt?: string | null;
   deliveryStatus: RecipientDeliveryStatus;
   attemptCount: number;
   lastAttemptAt: string | null;
@@ -150,12 +169,58 @@ export interface EmergencyAttempt {
   id: string;
   recipientId: string;
   attemptNumber: number;
-  channel: 'EMAIL' | 'SMS';
-  status: 'SENDING' | 'ACCEPTED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'UNKNOWN' | 'UNAVAILABLE';
+  channel: 'EMAIL' | 'SMS' | 'SOCKET' | 'WEB_PUSH';
+  status:
+    | 'QUEUED'
+    | 'SENDING'
+    | 'ACCEPTED'
+    | 'SENT'
+    | 'SENT_TO_PUSH_SERVICE'
+    | 'SOCKET_DELIVERED_TO_CONNECTED_SESSION'
+    | 'DELIVERED'
+    | 'ACKNOWLEDGED'
+    | 'FAILED'
+    | 'EXPIRED'
+    | 'UNKNOWN'
+    | 'UNAVAILABLE';
   providerMessageId: string | null;
   errorMessage: string | null;
   createdAt: string;
   completedAt: string | null;
+}
+
+export interface LiveSosAlert {
+  eventId: string;
+  recipientId: string;
+  requesterName: string;
+  requesterPhone: string | null;
+  contactName: string;
+  activatedAt: string;
+  note: string | null;
+  locationAllowed: boolean;
+  locationLat: number | null;
+  locationLng: number | null;
+  locationAccuracyMeters: number | null;
+  locationLabel: string | null;
+  mapUrl: string | null;
+  ackToken: string;
+  ackUrl: string;
+}
+
+export interface SafePushSubscription {
+  id: string;
+  endpointHost: string;
+  deviceLabel: string | null;
+  isActive: boolean;
+  lastSuccessAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WebPushStatus {
+  configured: boolean;
+  publicKey: string | null;
+  reason: string;
 }
 
 export interface EmergencyEvent {

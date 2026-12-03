@@ -18,6 +18,7 @@ import type { EmergencyAckPreview } from '../types/auth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { BrandLogo } from '../components/common/BrandLogo';
 import { JourneyLiveMap } from '../components/safety/JourneyLiveMap';
+import { PushNotificationCard } from '../components/safety/PushNotificationCard';
 import {
   Button,
   Card,
@@ -440,6 +441,13 @@ export const EmergencyAckPage: React.FC = () => {
                   <span>Call 112 Manually</span>
                 </a>
               </div>
+
+              {token && (
+                <PushNotificationCard
+                  ackToken={token}
+                  title="Enable Browser Push Alerts on This Device"
+                />
+              )}
             </div>
           )}
         </Card>

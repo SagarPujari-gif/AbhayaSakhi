@@ -33,8 +33,11 @@ import {
   eventStatusTone,
   formatEmailStatusLabel,
   formatEventStatusLabel,
+  formatRealtimeStatusLabel,
+  realtimeStatusTone,
   recipientStatusTone,
 } from '../utils/emergencyStatus';
+import { useEmergencyAlerts } from '../context/EmergencyAlertContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { WorkspaceNav } from '../components/layout/WorkspaceNav';
 import {
@@ -104,6 +107,7 @@ export const EmergencySupportPage: React.FC = () => {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const activationKeyRef = useRef<string | null>(null);
+  const { subscribeRecipientStatus } = useEmergencyAlerts();
 
   const loadWorkspace = useCallback(async () => {
     setIsLoading(true);
@@ -164,6 +168,20 @@ export const EmergencySupportPage: React.FC = () => {
 
     return () => clearInterval(poller);
   }, [activeEvent]);
+
+  // Refresh live when trusted contacts connect via Socket.IO, receive push, or acknowledge
+  useEffect(() => {
+    return subscribeRecipientStatus((payload) => {
+      if (activeEvent && payload.eventId === activeEvent.id) {
+        void getEmergencyEventByIdApi(activeEvent.id).then((res) => {
+          if (res.success) setActiveEvent(res.data.event);
+        });
+      }
+      void getEmergencyEventsApi().then((histRes) => {
+        if (histRes.success) setHistory(histRes.data);
+      });
+    });
+  }, [activeEvent, subscribeRecipientStatus]);
 
   const handleConfirmDispatch = useCallback(async (eventId: string) => {
     setIsActivating(true);
@@ -633,13 +651,26 @@ export const EmergencySupportPage: React.FC = () => {
                                       ? 'Provider Needed'
                                       : 'Not Verified / Off'}
                             </StatusBadge>
+                            <StatusBadge
+                              tone={realtimeStatusTone(rec.realtimeDeliveryStatus)}
+                              size="sm"
+                            >
+                              Push / Live: {formatRealtimeStatusLabel(rec.realtimeDeliveryStatus)}
+                            </StatusBadge>
                             <StatusBadge tone="neutral" size="sm">
-                              Attempts: E {rec.attemptCount} / S {rec.smsAttemptCount ?? 0}
+                              Attempts: E {rec.attemptCount} / S {rec.smsAttemptCount ?? 0} / R{' '}
+                              {rec.realtimeAttemptCount ?? 0}
                             </StatusBadge>
                           </div>
                           <p className="text-[#697575]">
                             {rec.email}
                             {rec.phoneNumber ? ` • ${rec.phoneNumber}` : ''}
+                            {rec.socketDeliveredAt
+                              ? ` • Live Alert Shown ${formatIndianDateTime(rec.socketDeliveredAt)}`
+                              : ''}
+                            {rec.pushSentAt
+                              ? ` • Push Queued ${formatIndianDateTime(rec.pushSentAt)}`
+                              : ''}
                             {rec.deliveredAt
                               ? ` • Email Confirmed ${formatIndianDateTime(rec.deliveredAt)}`
                               : ''}
@@ -655,6 +686,11 @@ export const EmergencySupportPage: React.FC = () => {
                           )}
                           {rec.smsLastError && rec.smsDeliveryStatus === 'FAILED' && (
                             <p className="text-[#B91C1C] font-medium">SMS error: {rec.smsLastError}</p>
+                          )}
+                          {rec.realtimeLastError && rec.realtimeDeliveryStatus === 'FAILED' && (
+                            <p className="text-[#B91C1C] font-medium">
+                              Real-time/Push status: {rec.realtimeLastError}
+                            </p>
                           )}
                         </div>
 

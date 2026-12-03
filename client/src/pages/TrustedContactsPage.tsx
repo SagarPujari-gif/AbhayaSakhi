@@ -26,6 +26,7 @@ import {
 import type { SmsProviderStatus, TrustedContact } from '../types/auth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { WorkspaceNav } from '../components/layout/WorkspaceNav';
+import { PushNotificationCard } from '../components/safety/PushNotificationCard';
 import {
   Button,
   Card,
@@ -780,6 +781,8 @@ export const TrustedContactsPage: React.FC = () => {
           })}
         </div>
       )}
+
+      <PushNotificationCard title="Receive Emergency Push Alerts on This Device" />
 
       {/* Add / Edit Contact Modal */}
       <Modal

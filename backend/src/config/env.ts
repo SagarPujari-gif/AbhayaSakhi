@@ -81,6 +81,11 @@ const envSchema = z.object({
   MSG91_OTP_TEMPLATE_ID: z.string().optional(),
   MSG91_SOS_TEMPLATE_ID: z.string().optional(),
   MSG91_WEBHOOK_SECRET: z.string().optional(),
+
+  // Optional Standards-Based Web Push (VAPID) Configuration
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().optional(),
 }).superRefine((data, ctx) => {
   if (data.EMAIL_PROVIDER === 'smtp') {
     if (!data.SMTP_HOST || !data.SMTP_HOST.trim()) {

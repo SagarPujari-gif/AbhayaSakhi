@@ -43,6 +43,7 @@ Configure these in the Render Web Service **Environment** tab before starting pr
 - `RATE_LIMIT_WINDOW_MS` (`900000`), `RATE_LIMIT_MAX_REQUESTS` (`10`)
 - `OTP_EXPIRY_SECONDS` (`600`), `OTP_RESEND_COOLDOWN_SECONDS` (`60`), `OTP_LOCKOUT_SECONDS` (`120`)
 - Optional MSG91 (if `SMS_PROVIDER=msg91`): `MSG91_AUTH_KEY`, `MSG91_SENDER_ID`, `MSG91_OTP_TEMPLATE_ID`, `MSG91_SOS_TEMPLATE_ID` (and optional `MSG91_WEBHOOK_SECRET`)
+- Optional Web Push (VAPID) for real-time background Emergency SOS alerts: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (`sync: false` — generate via `npx --prefix backend web-push generate-vapid-keys`), and `VAPID_SUBJECT` (e.g. `mailto:safety@abhayasakhi.org`)
 - `RENDER_EXTERNAL_URL` is automatically injected by Render.
 
 *(Never set production secrets inside `.env` committed to Git.)*

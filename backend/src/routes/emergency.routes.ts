@@ -15,6 +15,12 @@ import {
   getPublicAcknowledgement,
   postPublicAcknowledgement,
   postMsg91DeliveryWebhook,
+  getWebPushStatusController,
+  getMyPushSubscriptionsController,
+  postSubscribePushController,
+  postUnsubscribePushController,
+  getPendingSosAlertsController,
+  postAcknowledgeEventForUserController,
 } from '../controllers/emergency.controller';
 
 const router = Router();
@@ -64,8 +70,17 @@ router.post('/acknowledgements', ackLimiter, postPublicAcknowledgement);
 // Secret-authenticated MSG91 Delivery Report webhook callback
 router.post('/webhooks/msg91', postMsg91DeliveryWebhook);
 
+// Standards-based Web Push VAPID public key & token-or-session subscription management
+router.get('/push/status', getWebPushStatusController);
+router.post('/push/subscribe', postSubscribePushController);
+router.post('/push/unsubscribe', postUnsubscribePushController);
+
 // All remaining Emergency SOS endpoints strictly require authentication
 router.use(requireAuth);
+
+router.get('/push/subscriptions', getMyPushSubscriptionsController);
+router.get('/pending-alerts', getPendingSosAlertsController);
+router.post('/events/:id/acknowledge', postAcknowledgeEventForUserController);
 
 router.get('/eligible-contacts', getEligibleContacts);
 router.post('/events', sosCreateLimiter, postCreateEmergencyEvent);

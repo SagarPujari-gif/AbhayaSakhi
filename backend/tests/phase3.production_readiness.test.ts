@@ -701,10 +701,11 @@ describe('Phase 3: Production Readiness (Avatars, Neon SSL, Monitor Startup, Mig
     const migrationsDir = resolveMigrationsDir(path.resolve(__dirname, '../src/db'));
     const files = discoverMigrationFiles(migrationsDir);
 
-    assert(files.length >= 15, `Expected at least 15 migrations, found ${files.length}`);
+    assert(files.length >= 16, `Expected at least 16 migrations, found ${files.length}`);
     assert.equal(files[0], '001_create_users_table.sql');
-    assert.equal(files[files.length - 2], '014_email_provider_acceptance_states.sql');
-    assert.equal(files[files.length - 1], '015_persistent_avatar_storage.sql');
+    assert(files.includes('014_email_provider_acceptance_states.sql'));
+    assert(files.includes('015_persistent_avatar_storage.sql'));
+    assert.equal(files[files.length - 1], '016_emergency_push_and_offline_recovery.sql');
 
     const migration015Sql = fs.readFileSync(path.join(migrationsDir, '015_persistent_avatar_storage.sql'), 'utf8');
     assert.match(migration015Sql, /CREATE TABLE IF NOT EXISTS user_avatars/i);

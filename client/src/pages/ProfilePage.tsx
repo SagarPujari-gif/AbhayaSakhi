@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { RoleBadge } from '../components/common/RoleBadge';
 import { WorkspaceNav } from '../components/layout/WorkspaceNav';
+import { PushNotificationCard } from '../components/safety/PushNotificationCard';
 import {
   deleteProfilePhoneApi,
   getTrustedContactsApi,
@@ -584,6 +585,8 @@ export const ProfilePage: React.FC = () => {
           )}
         </form>
       </Card>
+
+      <PushNotificationCard />
 
       <ConfirmDialog
         isOpen={isDeleteConfirmOpen}

@@ -9,13 +9,20 @@ import {
 } from './config/database';
 import { initializeSocketServer } from './services/socket.service';
 import { startJourneyMonitor, stopJourneyMonitor } from './services/journeyMonitor.service';
+import { wireEmergencySocketHandlers } from './services/emergencyDispatcher.service';
+import {
+  startEmergencyRecoveryMonitor,
+  stopEmergencyRecoveryMonitor,
+} from './services/emergencyRecovery.service';
 
 export const initializeDatabaseAndJourneyMonitor = async (deps?: {
   probeDb?: () => Promise<DbConnectionTestResult>;
   beginMonitor?: () => boolean;
+  beginRecoveryMonitor?: () => boolean;
 }): Promise<DbConnectionTestResult> => {
   const probeDb = deps?.probeDb ?? testDbConnection;
   const beginMonitor = deps?.beginMonitor ?? startJourneyMonitor;
+  const beginRecovery = deps?.beginRecoveryMonitor ?? startEmergencyRecoveryMonitor;
 
   console.log('🔍 Testing PostgreSQL connection...');
   let dbTest: DbConnectionTestResult;
@@ -37,15 +44,17 @@ export const initializeDatabaseAndJourneyMonitor = async (deps?: {
     );
   }
 
-  // Always start journey monitor so transient initial DB failures (or Neon cold starts)
-  // never permanently disable missed-ETA monitoring for this server process.
+  // Always start journey & emergency recovery monitors so transient initial DB failures
+  // never permanently disable background safety sweeps for this server process.
   beginMonitor();
+  beginRecovery();
   return dbTest;
 };
 
 const startServer = async () => {
   const httpServer = http.createServer(app);
   initializeSocketServer(httpServer);
+  wireEmergencySocketHandlers();
 
   const server = httpServer.listen(env.PORT, () => {
     console.log(`\n==========================================`);
@@ -66,6 +75,7 @@ const startServer = async () => {
     isShuttingDown = true;
     console.log(`\n🛑 Received ${signal}. Shutting down gracefully...`);
     stopJourneyMonitor();
+    stopEmergencyRecoveryMonitor();
 
     const forceTimer = setTimeout(() => {
       console.warn('⚠️ Graceful shutdown timed out after 8s; forcing exit.');

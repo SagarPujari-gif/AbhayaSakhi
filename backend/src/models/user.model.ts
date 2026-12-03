@@ -113,6 +113,23 @@ export const findUserById = async (id: string): Promise<UserRow | null> => {
   return result.rows[0] ?? null;
 };
 
+/**
+ * Find a verified user account matching a normalized email address.
+ * Used for recipient-targeted Socket.IO SOS alerts.
+ */
+export const findVerifiedUserByEmail = async (email: string): Promise<UserRow | null> => {
+  const normalized = email.toLowerCase().trim();
+  if (!normalized) return null;
+  const result = await pool.query<UserRow>(
+    `SELECT ${USER_COLUMNS}
+     FROM users
+     WHERE LOWER(email) = $1 AND is_verified = TRUE
+     LIMIT 1`,
+    [normalized]
+  );
+  return result.rows[0] ?? null;
+};
+
 /** Insert a new user. Automatically assigns role 'USER'. */
 export const createUser = async (params: {
   fullName: string;

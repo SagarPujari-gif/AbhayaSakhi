@@ -1,12 +1,19 @@
 import { getAppBaseUrl } from '../config/env';
-import { findUserById } from '../models/user.model';
+import { findUserById, findVerifiedUserByEmail } from '../models/user.model';
+import { getActivePushSubscriptionsForRecipientEmail } from '../models/pushSubscription.model';
 import { getTrustedContactById, recordUserActivity } from '../models/workspace.model';
 import {
   ACK_TOKEN_EXPIRY_HOURS,
+  calculateEmergencyRetryDelayMs,
+  claimCrashOrphanedChannelRecipients,
   claimQueuedRecipients,
   claimRecipientForRetry,
+  CrashOrphanedChannelRecord,
   generateAckToken,
+  getEventNotificationRecipientsSnapshot,
+  getPendingSosAlertsForRecipientEmail,
   hashAckToken,
+  recordRealtimeAttemptOutcome,
   saveRecipientDeliveryOutcome,
 } from '../models/emergency.model';
 import {
@@ -15,6 +22,21 @@ import {
   validateRecipientDomain,
 } from './email.service';
 import { sendEmergencySosSms } from './sms.service';
+import {
+  emitSosAlertToUser,
+  emitSosClearedToUser,
+  emitSosStatusToOwner,
+  getConnectedUserSocketCount,
+  registerUserSocketConnectHandler,
+  SocketSosAlertPayload,
+} from './socket.service';
+import {
+  buildEmergencyPushPayload,
+  getWebPushStatus,
+  sendEmergencyWebPush,
+  WebPushBatchResult,
+} from './webPush.service';
+import type { Socket } from 'socket.io';
 
 /**
  * Maps provider send outcomes to attempt states without claiming confirmed inbox delivery.
@@ -138,6 +160,253 @@ const deliverSmsChannel = async (params: {
   return smsRes.success;
 };
 
+export interface RealtimeDispatchOutcome {
+  socketDelivered: boolean;
+  pushAccepted: boolean;
+  pushAttempted: boolean;
+  finalStatus: string;
+}
+
+/**
+ * Attempt immediate Socket.IO delivery to connected recipient user sessions and
+ * standards-based Web Push delivery (when offline/backgrounded or unpushed).
+ * Respects per-recipient eligibility, consent, and strict location-sharing boundaries.
+ */
+export const deliverRealtimeChannelsForRecipient = async (params: {
+  eventId: string;
+  ownerUserId: string;
+  requesterName: string;
+  requesterPhone: string | null;
+  activatedAtIso: string;
+  note: string | null;
+  shareLocation: boolean;
+  locationLat: number | null;
+  locationLng: number | null;
+  locationAccuracyMeters: number | null;
+  locationLabel: string | null;
+  recipient: {
+    id: string;
+    trusted_contact_id: string | null;
+    contact_name: string;
+    email: string;
+    can_view_location_snapshot: boolean;
+    realtime_attempt_count?: number;
+    realtime_max_attempts?: number;
+    push_sent_at?: Date | null;
+    acknowledged_at?: Date | null;
+    delivery_status?: string;
+    realtime_delivery_status?: string;
+  };
+  deps?: {
+    findVerifiedUserByEmailFn?: typeof findVerifiedUserByEmail;
+    getConnectedCountFn?: typeof getConnectedUserSocketCount;
+    emitSosAlertFn?: typeof emitSosAlertToUser;
+    getSubscriptionsFn?: typeof getActivePushSubscriptionsForRecipientEmail;
+    isWebPushConfiguredFn?: () => boolean;
+    sendWebPushFn?: (args: {
+      subscriptions: Awaited<ReturnType<typeof getActivePushSubscriptionsForRecipientEmail>>;
+      payload: ReturnType<typeof buildEmergencyPushPayload>;
+    }) => Promise<WebPushBatchResult>;
+    recordOutcomeFn?: typeof recordRealtimeAttemptOutcome;
+    emitOwnerStatusFn?: typeof emitSosStatusToOwner;
+  };
+}): Promise<RealtimeDispatchOutcome> => {
+  const { recipient } = params;
+  if (
+    Boolean(recipient.acknowledged_at) ||
+    recipient.delivery_status === 'ACKNOWLEDGED' ||
+    recipient.realtime_delivery_status === 'ACKNOWLEDGED' ||
+    recipient.realtime_delivery_status === 'EXPIRED'
+  ) {
+    return {
+      socketDelivered: false,
+      pushAccepted: false,
+      pushAttempted: false,
+      finalStatus: recipient.realtime_delivery_status ?? 'ACKNOWLEDGED',
+    };
+  }
+
+  const appBaseUrl = getAppBaseUrl();
+  const ackExpiresAt = new Date(Date.now() + ACK_TOKEN_EXPIRY_HOURS * 60 * 60 * 1000);
+  const attemptNum = Math.max(1, recipient.realtime_attempt_count ?? 1);
+  const nextRetryAt = new Date(Date.now() + calculateEmergencyRetryDelayMs(attemptNum));
+
+  const findUserFn = params.deps?.findVerifiedUserByEmailFn ?? findVerifiedUserByEmail;
+  const getSocketCountFn = params.deps?.getConnectedCountFn ?? getConnectedUserSocketCount;
+  const emitAlertFn = params.deps?.emitSosAlertFn ?? emitSosAlertToUser;
+  const getSubsFn = params.deps?.getSubscriptionsFn ?? getActivePushSubscriptionsForRecipientEmail;
+  const isWebPushConfiguredFn =
+    params.deps?.isWebPushConfiguredFn ?? (() => getWebPushStatus().configured);
+  const sendPushFn =
+    params.deps?.sendWebPushFn ??
+    ((args) => sendEmergencyWebPush({ subscriptions: args.subscriptions, payload: args.payload }));
+  const recordOutcomeFn = params.deps?.recordOutcomeFn ?? recordRealtimeAttemptOutcome;
+  const emitOwnerFn = params.deps?.emitOwnerStatusFn ?? emitSosStatusToOwner;
+
+  let socketDelivered = false;
+  let socketAttemptFailed = false;
+  let pushAccepted = false;
+  let pushAttempted = false;
+  let finalStatus = recipient.realtime_delivery_status ?? 'QUEUED';
+
+  const matchedUser = await findUserFn(recipient.email);
+  const connectedCount = matchedUser ? getSocketCountFn(matchedUser.id) : 0;
+
+  if (matchedUser && connectedCount > 0) {
+    const rawSocketTok = generateAckToken();
+    const socketAckUrl = `${appBaseUrl}/emergency-ack?token=${encodeURIComponent(rawSocketTok)}`;
+    const locationAllowed =
+      params.shareLocation &&
+      recipient.can_view_location_snapshot &&
+      params.locationLat !== null &&
+      params.locationLng !== null;
+
+    const alertPayload: SocketSosAlertPayload = {
+      eventId: params.eventId,
+      recipientId: recipient.id,
+      requesterName: params.requesterName,
+      requesterPhone: params.requesterPhone,
+      contactName: recipient.contact_name,
+      activatedAt: params.activatedAtIso,
+      note: params.note,
+      locationAllowed,
+      locationLat: locationAllowed ? params.locationLat : null,
+      locationLng: locationAllowed ? params.locationLng : null,
+      locationAccuracyMeters: locationAllowed ? params.locationAccuracyMeters : null,
+      locationLabel: locationAllowed ? params.locationLabel : null,
+      mapUrl: locationAllowed
+        ? `https://www.openstreetmap.org/?mlat=${params.locationLat}&mlon=${params.locationLng}#map=16/${params.locationLat}/${params.locationLng}`
+        : null,
+      ackToken: rawSocketTok,
+      ackUrl: socketAckUrl,
+    };
+
+    const socketResult = await emitAlertFn(matchedUser.id, alertPayload);
+    if (socketResult.confirmed) {
+      socketDelivered = true;
+      finalStatus = await recordOutcomeFn({
+        recipientId: recipient.id,
+        eventId: params.eventId,
+        channel: 'SOCKET',
+        attemptNumber: attemptNum,
+        outcome: 'SOCKET_DELIVERED_TO_CONNECTED_SESSION',
+        nextRetryAt,
+        ackTokenHash: hashAckToken(rawSocketTok),
+        ackTokenExpiresAt: ackExpiresAt,
+      });
+      emitOwnerFn(params.ownerUserId, {
+        eventId: params.eventId,
+        recipientId: recipient.id,
+        realtimeDeliveryStatus: finalStatus,
+      });
+    } else if (socketResult.socketCount > 0) {
+      socketAttemptFailed = true;
+      finalStatus = await recordOutcomeFn({
+        recipientId: recipient.id,
+        eventId: params.eventId,
+        channel: 'SOCKET',
+        attemptNumber: attemptNum,
+        outcome: 'FAILED',
+        errorMessage: socketResult.timedOut
+          ? 'Connected session did not confirm SOS receipt within timeout.'
+          : 'Connected session did not acknowledge SOS receipt.',
+        nextRetryAt,
+      });
+      emitOwnerFn(params.ownerUserId, {
+        eventId: params.eventId,
+        recipientId: recipient.id,
+        realtimeDeliveryStatus: finalStatus,
+      });
+    }
+  }
+
+  // Attempt Web Push only when no socket confirmed receipt AND push has not already been accepted
+  const shouldAttemptPush = !socketDelivered && !recipient.push_sent_at;
+  if (shouldAttemptPush && isWebPushConfiguredFn()) {
+    const subscriptions = await getSubsFn(recipient.email);
+    if (subscriptions.length > 0) {
+      pushAttempted = true;
+      const rawPushTok = generateAckToken();
+      const pushAckUrl = `${appBaseUrl}/emergency-ack?token=${encodeURIComponent(rawPushTok)}`;
+      // Strictly omit raw GPS coordinates in push payload
+      const pushPayload = buildEmergencyPushPayload({
+        eventId: params.eventId,
+        recipientId: recipient.id,
+        senderName: params.requesterName,
+        activatedAtIso: params.activatedAtIso,
+        ackUrl: pushAckUrl,
+      });
+
+      const batch = await sendPushFn({ subscriptions, payload: pushPayload });
+      if (batch.anyAccepted) {
+        pushAccepted = true;
+        finalStatus = await recordOutcomeFn({
+          recipientId: recipient.id,
+          eventId: params.eventId,
+          channel: 'WEB_PUSH',
+          attemptNumber: attemptNum,
+          outcome: 'SENT_TO_PUSH_SERVICE',
+          nextRetryAt,
+          ackTokenHash: hashAckToken(rawPushTok),
+          ackTokenExpiresAt: ackExpiresAt,
+        });
+        emitOwnerFn(params.ownerUserId, {
+          eventId: params.eventId,
+          recipientId: recipient.id,
+          realtimeDeliveryStatus: finalStatus,
+        });
+      } else if (!socketDelivered) {
+        finalStatus = await recordOutcomeFn({
+          recipientId: recipient.id,
+          eventId: params.eventId,
+          channel: 'WEB_PUSH',
+          attemptNumber: attemptNum,
+          outcome: 'FAILED',
+          errorMessage: batch.lastError || 'Web Push delivery failed for active device subscriptions.',
+          nextRetryAt,
+        });
+        emitOwnerFn(params.ownerUserId, {
+          eventId: params.eventId,
+          recipientId: recipient.id,
+          realtimeDeliveryStatus: finalStatus,
+        });
+      }
+    } else if (!socketDelivered && !socketAttemptFailed) {
+      finalStatus = await recordOutcomeFn({
+        recipientId: recipient.id,
+        eventId: params.eventId,
+        channel: 'WEB_PUSH',
+        attemptNumber: attemptNum,
+        outcome: 'FAILED',
+        errorMessage: 'Recipient is currently offline with no registered push subscription.',
+        nextRetryAt,
+      });
+      emitOwnerFn(params.ownerUserId, {
+        eventId: params.eventId,
+        recipientId: recipient.id,
+        realtimeDeliveryStatus: finalStatus,
+      });
+    }
+  } else if (!socketDelivered && !pushAccepted && !recipient.push_sent_at && !socketAttemptFailed) {
+    finalStatus = await recordOutcomeFn({
+      recipientId: recipient.id,
+      eventId: params.eventId,
+      channel: 'SOCKET',
+      attemptNumber: attemptNum,
+      outcome: 'FAILED',
+      errorMessage: 'Recipient has no active Socket.IO session and Web Push is not enabled.',
+      nextRetryAt,
+    });
+    emitOwnerFn(params.ownerUserId, {
+      eventId: params.eventId,
+      recipientId: recipient.id,
+      realtimeDeliveryStatus: finalStatus,
+    });
+  }
+
+  return { socketDelivered, pushAccepted, pushAttempted, finalStatus };
+};
+
 const deliverSingleRecipient = async (params: {
   eventId: string;
   userId: string;
@@ -147,10 +416,12 @@ const deliverSingleRecipient = async (params: {
   shareLocation: boolean;
   locationLat: number | null;
   locationLng: number | null;
+  locationAccuracyMeters?: number | null;
   locationLabel: string | null;
   note: string | null;
   dispatchEmail: boolean;
   dispatchSms: boolean;
+  dispatchRealtime?: boolean;
   recipient: {
     id: string;
     trusted_contact_id: string | null;
@@ -161,6 +432,11 @@ const deliverSingleRecipient = async (params: {
     attempt_count: number;
     sms_attempt_count: number;
     sms_eligible: boolean;
+    realtime_attempt_count?: number;
+    realtime_max_attempts?: number;
+    push_sent_at?: Date | null;
+    delivery_status?: string;
+    realtime_delivery_status?: string;
   };
 }): Promise<{ emailOk: boolean; smsOk: boolean }> => {
   const { recipient } = params;
@@ -299,6 +575,28 @@ const deliverSingleRecipient = async (params: {
       }
     }
 
+    if (params.dispatchRealtime !== false) {
+      tasks.push(
+        deliverRealtimeChannelsForRecipient({
+          eventId: params.eventId,
+          ownerUserId: params.userId,
+          requesterName: params.requesterName,
+          requesterPhone: params.requesterPhone,
+          activatedAtIso: params.activatedAtIso,
+          note: params.note,
+          shareLocation: params.shareLocation,
+          locationLat: params.locationLat,
+          locationLng: params.locationLng,
+          locationAccuracyMeters: params.locationAccuracyMeters ?? null,
+          locationLabel: params.locationLabel,
+          recipient: {
+            ...recipient,
+            can_view_location_snapshot: permitMap,
+          },
+        }).then(() => undefined)
+      );
+    }
+
     await Promise.all(tasks);
     return { emailOk, smsOk };
   } catch (err: any) {
@@ -352,10 +650,12 @@ export const enqueueEmergencyDispatch = (eventId: string): void => {
             shareLocation: Boolean(event.share_location),
             locationLat: event.location_lat ?? null,
             locationLng: event.location_lng ?? null,
+            locationAccuracyMeters: event.location_accuracy_meters ?? null,
             locationLabel: event.location_label ?? null,
             note: event.note ?? null,
             dispatchEmail: rec.delivery_status === 'SENDING',
             dispatchSms: rec.sms_delivery_status === 'SENDING',
+            dispatchRealtime: true,
             recipient: rec,
           })
         )
@@ -363,6 +663,290 @@ export const enqueueEmergencyDispatch = (eventId: string): void => {
     } catch (err: any) {
       console.error('⚠️ [EmergencyDispatcher] Queue dispatch error:', err?.message || err);
     }
+  });
+};
+
+/**
+ * Recover active Email/SMS recipient channels orphaned in QUEUED or mid-SENDING after a restart/crash,
+ * re-validating live contact eligibility and location permission without re-sending already accepted channels.
+ */
+export const recoverCrashOrphanedChannels = async (deps?: {
+  claimOrphanedFn?: () => Promise<CrashOrphanedChannelRecord[]>;
+  findOwnerFn?: typeof findUserById;
+  getContactFn?: typeof getTrustedContactById;
+  deliverSingleFn?: typeof deliverSingleRecipient;
+  saveOutcomeFn?: typeof saveRecipientDeliveryOutcome;
+}): Promise<number> => {
+  const claimOrphanedFn = deps?.claimOrphanedFn ?? (() => claimCrashOrphanedChannelRecipients(20));
+  const findOwnerFn = deps?.findOwnerFn ?? findUserById;
+  const getContactFn = deps?.getContactFn ?? getTrustedContactById;
+  const deliverSingleFn = deps?.deliverSingleFn ?? deliverSingleRecipient;
+  const saveOutcomeFn = deps?.saveOutcomeFn ?? saveRecipientDeliveryOutcome;
+
+  const orphaned = await claimOrphanedFn();
+  let recoveredCount = 0;
+
+  for (const item of orphaned) {
+    const { event, recipient, retryEmail, retrySms } = item;
+    if (!retryEmail && !retrySms) continue;
+
+    if (!recipient.trusted_contact_id) {
+      if (retryEmail) {
+        await saveOutcomeFn({
+          recipientId: recipient.id,
+          eventId: event.id,
+          channel: 'EMAIL',
+          attemptNumber: recipient.attempt_count,
+          success: false,
+          errorMessage: 'Trusted contact reference is missing for crash recovery.',
+        });
+      }
+      if (retrySms) {
+        await saveOutcomeFn({
+          recipientId: recipient.id,
+          eventId: event.id,
+          channel: 'SMS',
+          attemptNumber: recipient.sms_attempt_count,
+          success: false,
+          errorMessage: 'Trusted contact reference is missing for crash recovery.',
+        });
+      }
+      continue;
+    }
+
+    const liveContact = await getContactFn(event.user_id, recipient.trusted_contact_id);
+    if (
+      !liveContact ||
+      !liveContact.emailVerified ||
+      liveContact.invitationStatus !== 'ACCEPTED' ||
+      !liveContact.canReceiveSos
+    ) {
+      if (retryEmail) {
+        await saveOutcomeFn({
+          recipientId: recipient.id,
+          eventId: event.id,
+          channel: 'EMAIL',
+          attemptNumber: recipient.attempt_count,
+          success: false,
+          errorMessage: 'Trusted contact is no longer eligible to receive SOS alerts.',
+        });
+      }
+      if (retrySms) {
+        await saveOutcomeFn({
+          recipientId: recipient.id,
+          eventId: event.id,
+          channel: 'SMS',
+          attemptNumber: recipient.sms_attempt_count,
+          success: false,
+          errorMessage: 'Trusted contact is no longer eligible to receive SOS SMS alerts.',
+        });
+      }
+      continue;
+    }
+
+    const requester = await findOwnerFn(event.user_id);
+    const permitMap =
+      Boolean(event.share_location) &&
+      Boolean(recipient.can_view_location_snapshot) &&
+      Boolean(liveContact.canViewLocation) &&
+      event.location_lat !== null &&
+      event.location_lng !== null;
+
+    await deliverSingleFn({
+      eventId: event.id,
+      userId: event.user_id,
+      requesterName: requester?.full_name || 'AbhayaSakhi User',
+      requesterPhone: requester?.phone_number ?? null,
+      activatedAtIso: new Date(event.activated_at).toISOString(),
+      shareLocation: Boolean(event.share_location),
+      locationLat: event.location_lat ?? null,
+      locationLng: event.location_lng ?? null,
+      locationAccuracyMeters: event.location_accuracy_meters ?? null,
+      locationLabel: event.location_label ?? null,
+      note: event.note ?? null,
+      dispatchEmail: retryEmail,
+      dispatchSms: retrySms,
+      dispatchRealtime: false,
+      recipient: {
+        ...recipient,
+        can_view_location_snapshot: permitMap,
+      },
+    });
+    recoveredCount += 1;
+  }
+
+  return recoveredCount;
+};
+
+/**
+ * Serialize pending-alert synchronization per recipient user ID on this Node process so simultaneous
+ * HTTP /pending-alerts polls, Socket.IO connect events, and sos:sync-pending emissions never race.
+ */
+const pendingSyncChainByUser = new Map<string, Promise<void>>();
+
+const withPendingSyncLock = async <T>(userId: string, task: () => Promise<T>): Promise<T> => {
+  const prior = pendingSyncChainByUser.get(userId) ?? Promise.resolve();
+  let releaseNext!: () => void;
+  const current = new Promise<void>((resolve) => {
+    releaseNext = resolve;
+  });
+  const chained = prior.catch(() => undefined).then(() => current);
+  pendingSyncChainByUser.set(userId, chained);
+
+  await prior.catch(() => undefined);
+  try {
+    return await task();
+  } finally {
+    releaseNext();
+    if (pendingSyncChainByUser.get(userId) === chained) {
+      pendingSyncChainByUser.delete(userId);
+    }
+  }
+};
+
+/**
+ * Deliver all active unacknowledged SOS alerts to a recipient user immediately upon
+ * Socket.IO connection/reconnection (or page load recovery), preventing duplicates cleanly.
+ */
+export const deliverPendingSosAlertsForConnectedUser = async (
+  userId: string,
+  targetSocket?: Socket,
+  deps?: {
+    findUserByIdFn?: typeof findUserById;
+    getPendingFn?: typeof getPendingSosAlertsForRecipientEmail;
+    getConnectedCountFn?: typeof getConnectedUserSocketCount;
+    emitSosAlertFn?: typeof emitSosAlertToUser;
+    recordOutcomeFn?: typeof recordRealtimeAttemptOutcome;
+    emitOwnerStatusFn?: typeof emitSosStatusToOwner;
+  }
+): Promise<SocketSosAlertPayload[]> =>
+  withPendingSyncLock(userId, async () => {
+    const findUserFn = deps?.findUserByIdFn ?? findUserById;
+    const getPendingFn = deps?.getPendingFn ?? getPendingSosAlertsForRecipientEmail;
+    const getSocketCountFn = deps?.getConnectedCountFn ?? getConnectedUserSocketCount;
+    const emitAlertFn = deps?.emitSosAlertFn ?? emitSosAlertToUser;
+    const recordOutcomeFn = deps?.recordOutcomeFn ?? recordRealtimeAttemptOutcome;
+    const emitOwnerFn = deps?.emitOwnerStatusFn ?? emitSosStatusToOwner;
+
+    const user = await findUserFn(userId);
+    if (!user || !user.is_verified) {
+      return [];
+    }
+
+    const pending = await getPendingFn(user.email);
+    if (pending.length === 0) {
+      return [];
+    }
+
+    const appBaseUrl = getAppBaseUrl();
+    const ackExpiresAt = new Date(Date.now() + ACK_TOKEN_EXPIRY_HOURS * 60 * 60 * 1000);
+    const hasLiveSocket = Boolean(targetSocket) || getSocketCountFn(user.id) > 0;
+    const emitted: SocketSosAlertPayload[] = [];
+
+    for (const item of pending) {
+      const rawTok = generateAckToken();
+      const ackUrl = `${appBaseUrl}/emergency-ack?token=${encodeURIComponent(rawTok)}`;
+      const payload: SocketSosAlertPayload = {
+        eventId: item.eventId,
+        recipientId: item.recipientId,
+        requesterName: item.requesterName,
+        requesterPhone: item.requesterPhone,
+        contactName: item.contactName,
+        activatedAt: item.activatedAt,
+        note: item.note,
+        locationAllowed: item.locationAllowed,
+        locationLat: item.locationLat,
+        locationLng: item.locationLng,
+        locationAccuracyMeters: item.locationAccuracyMeters,
+        locationLabel: item.locationLabel,
+        mapUrl:
+          item.locationAllowed && item.locationLat !== null && item.locationLng !== null
+            ? `https://www.openstreetmap.org/?mlat=${item.locationLat}&mlon=${item.locationLng}#map=16/${item.locationLat}/${item.locationLng}`
+            : null,
+        ackToken: rawTok,
+        ackUrl,
+      };
+
+      if (hasLiveSocket) {
+        const socketResult = await emitAlertFn(user.id, payload, targetSocket);
+        if (
+          socketResult.confirmed &&
+          item.realtimeDeliveryStatus !== 'SOCKET_DELIVERED_TO_CONNECTED_SESSION'
+        ) {
+          const status = await recordOutcomeFn({
+            recipientId: item.recipientId,
+            eventId: item.eventId,
+            channel: 'SOCKET',
+            attemptNumber: Math.max(1, item.realtimeAttemptCount + 1),
+            outcome: 'SOCKET_DELIVERED_TO_CONNECTED_SESSION',
+            ackTokenHash: hashAckToken(rawTok),
+            ackTokenExpiresAt: ackExpiresAt,
+            onlyIfNotSocketDelivered: true,
+          });
+          emitOwnerFn(item.ownerUserId, {
+            eventId: item.eventId,
+            recipientId: item.recipientId,
+            realtimeDeliveryStatus: status,
+          });
+        }
+      }
+      emitted.push(payload);
+    }
+
+    return emitted;
+  });
+
+/**
+ * Notify active connected sessions that an SOS alert was acknowledged or resolved/cancelled
+ * so alarm loops stop immediately across tabs/devices.
+ */
+export const notifySosClearedForEvent = async (params: {
+  eventId: string;
+  ownerUserId: string;
+  reason: 'ACKNOWLEDGED' | 'RESOLVED' | 'CANCELLED' | 'EXPIRED';
+  recipientEmail?: string;
+  recipientId?: string;
+  acknowledgedAt?: string;
+}): Promise<void> => {
+  try {
+    emitSosStatusToOwner(params.ownerUserId, {
+      eventId: params.eventId,
+      recipientId: params.recipientId,
+      realtimeDeliveryStatus: params.reason === 'ACKNOWLEDGED' ? 'ACKNOWLEDGED' : 'EXPIRED',
+      acknowledgedAt: params.acknowledgedAt,
+    });
+
+    if (params.recipientEmail) {
+      const matched = await findVerifiedUserByEmail(params.recipientEmail);
+      if (matched) {
+        emitSosClearedToUser(matched.id, {
+          eventId: params.eventId,
+          recipientId: params.recipientId,
+          reason: params.reason,
+        });
+      }
+      return;
+    }
+
+    const recipients = await getEventNotificationRecipientsSnapshot(params.eventId);
+    for (const r of recipients) {
+      const matched = await findVerifiedUserByEmail(r.email);
+      if (matched) {
+        emitSosClearedToUser(matched.id, {
+          eventId: params.eventId,
+          recipientId: r.id,
+          reason: params.reason,
+        });
+      }
+    }
+  } catch (err: any) {
+    console.warn('⚠️ [EmergencyDispatcher] Failed broadcasting SOS cleared event:', err?.message || err);
+  }
+};
+
+export const wireEmergencySocketHandlers = (): void => {
+  registerUserSocketConnectHandler(async (userId, socket) => {
+    await deliverPendingSosAlertsForConnectedUser(userId, socket);
   });
 };
 
@@ -406,10 +990,12 @@ export const retryFailedRecipientNow = async (
     shareLocation: Boolean(claimed.event.share_location),
     locationLat: claimed.event.location_lat ?? null,
     locationLng: claimed.event.location_lng ?? null,
+    locationAccuracyMeters: claimed.event.location_accuracy_meters ?? null,
     locationLabel: claimed.event.location_label ?? null,
     note: claimed.event.note ?? null,
     dispatchEmail: claimed.retryEmail,
     dispatchSms: claimed.retrySms,
+    dispatchRealtime: false,
     recipient: claimed.recipient,
   });
 

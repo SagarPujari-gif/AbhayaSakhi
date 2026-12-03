@@ -1,10 +1,13 @@
 import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { env } from '../config/env';
+import { extractAuthToken } from '../middlewares/auth.middleware';
 import { findUserById } from '../models/user.model';
 import {
   acknowledgeEmergencyAlert,
+  acknowledgeEmergencyAlertForUser,
   cancelEmergencyEvent,
   confirmEmergencyEvent,
   createEmergencyEvent,
@@ -13,14 +16,23 @@ import {
   getEmergencyEventDetails,
   getEmergencyEventsByUser,
   resolveEmergencyEvent,
+  resolveVerifiedContactEmailByToken,
   updateSmsDeliveryStatusFromWebhook,
 } from '../models/emergency.model';
 import {
+  listActiveSubscriptionsForOwner,
+  revokePushSubscription,
+  upsertPushSubscription,
+} from '../models/pushSubscription.model';
+import {
+  deliverPendingSosAlertsForConnectedUser,
   enqueueEmergencyDispatch,
+  notifySosClearedForEvent,
   retryFailedRecipientNow,
 } from '../services/emergencyDispatcher.service';
 import { sendEmergencyResolvedEmail } from '../services/email.service';
 import { getSmsProviderStatus } from '../services/sms.service';
+import { getWebPushStatus } from '../services/webPush.service';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -202,6 +214,12 @@ export const postCancelEmergencyEvent = async (
       return;
     }
 
+    await notifySosClearedForEvent({
+      eventId: result.event.id,
+      ownerUserId: userId,
+      reason: 'CANCELLED',
+    });
+
     res.status(200).json({
       status: 'ok',
       message: 'Emergency SOS cancelled during confirmation countdown. No alerts were dispatched.',
@@ -268,6 +286,12 @@ export const postResolveEmergencyEvent = async (
         else resolvedUpdateFailedCount++;
       }
     }
+
+    await notifySosClearedForEvent({
+      eventId: result.event.id,
+      ownerUserId: userId,
+      reason: 'RESOLVED',
+    });
 
     res.status(200).json({
       status: 'ok',
@@ -457,6 +481,15 @@ export const postPublicAcknowledgement = async (
       return;
     }
 
+    await notifySosClearedForEvent({
+      eventId: result.eventId,
+      ownerUserId: result.ownerUserId,
+      reason: 'ACKNOWLEDGED',
+      recipientEmail: result.recipientEmail,
+      recipientId: result.recipientId,
+      acknowledgedAt: result.acknowledgedAt,
+    });
+
     res.status(200).json({
       status: 'ok',
       contactName: result.contactName,
@@ -525,6 +558,269 @@ export const postMsg91DeliveryWebhook = async (
       status: 'ok',
       updated: outcome.updated,
       smsDeliveryStatus: mapped,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// -----------------------------------------------------------------
+// Web Push Subscription Management & Live Pending SOS Sync
+// -----------------------------------------------------------------
+
+const pushSubscriptionSchema = z.object({
+  subscription: z.object({
+    endpoint: z
+      .string()
+      .trim()
+      .url('Push endpoint must be a valid URL')
+      .refine((u) => u.startsWith('https://'), 'Push endpoint must use HTTPS'),
+    keys: z.object({
+      p256dh: z.string().trim().min(10, 'Invalid p256dh key'),
+      auth: z.string().trim().min(8, 'Invalid auth secret'),
+    }),
+  }),
+  deviceLabel: z.string().trim().max(100).optional(),
+  invitationToken: z.string().trim().min(32).max(256).optional(),
+  ackToken: z.string().trim().min(32).max(256).optional(),
+});
+
+const pushUnsubscribeSchema = z.object({
+  endpoint: z.string().trim().url('Invalid endpoint URL'),
+  invitationToken: z.string().trim().min(32).max(256).optional(),
+  ackToken: z.string().trim().min(32).max(256).optional(),
+});
+
+const resolveOptionalAuthenticatedUser = async (req: Request) => {
+  try {
+    const { token } = extractAuthToken(req);
+    if (!token) return null;
+    const decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] }) as {
+      sub?: string;
+      tv?: number;
+    };
+    if (typeof decoded?.sub !== 'string') return null;
+    const user = await findUserById(decoded.sub);
+    if (!user || !user.is_verified) return null;
+    if (typeof decoded.tv !== 'number' || decoded.tv !== user.token_version) return null;
+    return user;
+  } catch {
+    return null;
+  }
+};
+
+export const getWebPushStatusController = (
+  _req: Request,
+  res: Response
+): void => {
+  const status = getWebPushStatus();
+  res.status(200).json({
+    status: 'ok',
+    configured: status.configured,
+    publicKey: status.publicKey,
+    reason: status.reason,
+  });
+};
+
+export const getMyPushSubscriptionsController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const userId = (req as any).userId as string;
+    const user = await findUserById(userId);
+    const subscriptions = await listActiveSubscriptionsForOwner({
+      userId,
+      contactEmail: user?.email ?? null,
+    });
+    res.status(200).json({
+      status: 'ok',
+      subscriptions,
+      pushStatus: getWebPushStatus(),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const postSubscribePushController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const pushStatus = getWebPushStatus();
+    if (!pushStatus.configured) {
+      res.status(503).json({
+        status: 'error',
+        code: 'WEB_PUSH_UNCONFIGURED',
+        error: pushStatus.reason,
+      });
+      return;
+    }
+
+    const parsed = pushSubscriptionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const authUser = await resolveOptionalAuthenticatedUser(req);
+    const tokenContact =
+      !authUser && (parsed.data.invitationToken || parsed.data.ackToken)
+        ? await resolveVerifiedContactEmailByToken({
+            invitationToken: parsed.data.invitationToken,
+            ackToken: parsed.data.ackToken,
+          })
+        : null;
+
+    if (!authUser && !tokenContact) {
+      res.status(401).json({
+        status: 'error',
+        error: 'Sign in or open a valid invitation/emergency link to register browser push alerts.',
+      });
+      return;
+    }
+
+    const saved = await upsertPushSubscription({
+      userId: authUser?.id ?? null,
+      contactEmail: authUser?.email ?? tokenContact?.email ?? null,
+      endpoint: parsed.data.subscription.endpoint,
+      p256dhKey: parsed.data.subscription.keys.p256dh,
+      authSecret: parsed.data.subscription.keys.auth,
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
+      deviceLabel: parsed.data.deviceLabel ?? null,
+    });
+
+    res.status(200).json({
+      status: 'ok',
+      message: 'Browser push alerts enabled for this device.',
+      subscription: saved,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const postUnsubscribePushController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const parsed = pushUnsubscribeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const authUser = await resolveOptionalAuthenticatedUser(req);
+    const tokenContact =
+      !authUser && (parsed.data.invitationToken || parsed.data.ackToken)
+        ? await resolveVerifiedContactEmailByToken({
+            invitationToken: parsed.data.invitationToken,
+            ackToken: parsed.data.ackToken,
+          })
+        : null;
+
+    if (!authUser && !tokenContact) {
+      res.status(401).json({
+        status: 'error',
+        error: 'Authentication or valid contact token required to revoke push subscription.',
+      });
+      return;
+    }
+
+    const outcome = await revokePushSubscription({
+      endpoint: parsed.data.endpoint,
+      userId: authUser?.id ?? null,
+      contactEmail: authUser?.email ?? tokenContact?.email ?? null,
+    });
+
+    res.status(200).json({
+      status: 'ok',
+      revoked: outcome.revoked,
+      message: 'Browser push alerts disabled on this device.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getPendingSosAlertsController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const userId = (req as any).userId as string;
+    const alerts = await deliverPendingSosAlertsForConnectedUser(userId);
+    res.status(200).json({
+      status: 'ok',
+      alerts,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const postAcknowledgeEventForUserController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const userId = (req as any).userId as string;
+    const eventId = req.params.id;
+    if (!UUID_REGEX.test(eventId)) {
+      res.status(400).json({ status: 'error', error: 'Invalid emergency event ID format' });
+      return;
+    }
+
+    const user = await findUserById(userId);
+    if (!user || !user.is_verified) {
+      res.status(401).json({ status: 'error', error: 'Verified session required.' });
+      return;
+    }
+
+    const recipientId =
+      typeof req.body?.recipientId === 'string' && UUID_REGEX.test(req.body.recipientId)
+        ? req.body.recipientId
+        : undefined;
+
+    const result = await acknowledgeEmergencyAlertForUser({
+      userId: user.id,
+      userEmail: user.email,
+      eventId,
+      recipientId,
+    });
+
+    if (!result.success) {
+      res.status(result.code === 'NOT_FOUND' ? 404 : 400).json({
+        status: 'error',
+        error: result.error,
+      });
+      return;
+    }
+
+    await notifySosClearedForEvent({
+      eventId: result.eventId,
+      ownerUserId: result.ownerUserId,
+      reason: 'ACKNOWLEDGED',
+      recipientEmail: result.recipientEmail,
+      recipientId: result.recipientId,
+      acknowledgedAt: result.acknowledgedAt,
+    });
+
+    res.status(200).json({
+      status: 'ok',
+      eventId: result.eventId,
+      recipientId: result.recipientId,
+      contactName: result.contactName,
+      requesterName: result.requesterName,
+      acknowledgedAt: result.acknowledgedAt,
+      message: `Thank you, ${result.contactName}. ${result.requesterName} can now see that you acknowledged the alert.`,
     });
   } catch (err) {
     next(err);

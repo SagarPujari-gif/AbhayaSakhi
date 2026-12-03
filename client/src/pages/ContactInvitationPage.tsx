@@ -8,6 +8,7 @@ import {
 import type { ContactInvitationPreview } from '../types/auth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { BrandLogo } from '../components/common/BrandLogo';
+import { PushNotificationCard } from '../components/safety/PushNotificationCard';
 import {
   Button,
   Card,
@@ -112,6 +113,12 @@ export const ContactInvitationPage: React.FC = () => {
                 }
                 message={completedDecision.message}
               />
+              {completedDecision.decision === 'ACCEPTED' && token && (
+                <PushNotificationCard
+                  invitationToken={token}
+                  title="Enable Browser Push Alerts for Emergency SOS"
+                />
+              )}
               <Link
                 to="/"
                 className="w-full inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-lg bg-[#116B68] text-white text-sm font-medium hover:bg-[#0D5552]"

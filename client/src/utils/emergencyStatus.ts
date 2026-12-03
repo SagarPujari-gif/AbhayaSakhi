@@ -1,4 +1,8 @@
-import type { EmergencyEventStatus, RecipientDeliveryStatus } from '../types/auth';
+import type {
+  EmergencyEventStatus,
+  RealtimeDeliveryStatus,
+  RecipientDeliveryStatus,
+} from '../types/auth';
 
 export type EmergencyBadgeTone = 'success' | 'neutral' | 'emergency' | 'warning' | 'primary';
 
@@ -38,4 +42,33 @@ export function formatEmailStatusLabel(status: RecipientDeliveryStatus): string 
   if (status === 'DELIVERED') return 'DELIVERED';
   if (status === 'UNKNOWN') return 'UNKNOWN (Outcome Unconfirmed)';
   return status;
+}
+
+export function realtimeStatusTone(status?: RealtimeDeliveryStatus): EmergencyBadgeTone {
+  if (status === 'ACKNOWLEDGED') return 'success';
+  if (status === 'SOCKET_DELIVERED_TO_CONNECTED_SESSION') return 'primary';
+  if (status === 'SENT_TO_PUSH_SERVICE' || status === 'QUEUED') return 'warning';
+  if (status === 'FAILED') return 'emergency';
+  return 'neutral';
+}
+
+export function formatRealtimeStatusLabel(status?: RealtimeDeliveryStatus): string {
+  switch (status) {
+    case 'ACKNOWLEDGED':
+      return 'ACKNOWLEDGED';
+    case 'SOCKET_DELIVERED_TO_CONNECTED_SESSION':
+      return 'SOCKET_DELIVERED_TO_CONNECTED_SESSION (Live Alert Shown)';
+    case 'SENT_TO_PUSH_SERVICE':
+      return 'SENT_TO_PUSH_SERVICE (Push Queued — Unconfirmed)';
+    case 'QUEUED':
+      return 'QUEUED (Offline Recovery Active)';
+    case 'FAILED':
+      return 'FAILED';
+    case 'EXPIRED':
+      return 'EXPIRED';
+    case 'PENDING':
+      return 'PENDING';
+    default:
+      return 'QUEUED';
+  }
 }

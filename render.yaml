@@ -30,6 +30,12 @@ services:
         value: AbhayaSakhi
       - key: SMS_PROVIDER
         value: none # Keep 'none' unless MSG91 / Twilio credentials are configured
+      - key: VAPID_PUBLIC_KEY
+        sync: false # Generate via `npx --prefix backend web-push generate-vapid-keys`
+      - key: VAPID_PRIVATE_KEY
+        sync: false # Keep secret in Render Environment tab only
+      - key: VAPID_SUBJECT
+        value: mailto:safety@abhayasakhi.org
       - key: RATE_LIMIT_WINDOW_MS
         value: "900000"
       - key: RATE_LIMIT_MAX_REQUESTS

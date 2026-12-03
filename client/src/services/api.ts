@@ -48,6 +48,9 @@ import type {
   GeocodeResult,
   OsmSafetyFacility,
   SafeExitRouteResult,
+  LiveSosAlert,
+  SafePushSubscription,
+  WebPushStatus,
 } from '../types/auth';
 
 const API_AUTH = '/api/auth';
@@ -2016,5 +2019,143 @@ export async function getSafeExitRouteApi(params: {
     };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Unable to compute walking route.' };
+  }
+}
+
+// -----------------------------------------------------------------
+// Real-Time SOS Recovery & Standards-Based Web Push API
+// -----------------------------------------------------------------
+
+export async function getWebPushStatusApi(): Promise<WorkspaceResult<WebPushStatus>> {
+  try {
+    const response = await apiFetch(`${API_EMERGENCY}/push/status`, { method: 'GET' });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return {
+      success: true,
+      data: {
+        configured: Boolean(data.configured),
+        publicKey: data.publicKey ?? null,
+        reason: String(data.reason || ''),
+      },
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to inspect Web Push availability.' };
+  }
+}
+
+export async function getMyPushSubscriptionsApi(): Promise<
+  WorkspaceResult<{ subscriptions: SafePushSubscription[]; pushStatus: WebPushStatus }>
+> {
+  try {
+    const response = await apiFetch(`${API_EMERGENCY}/push/subscriptions`, { method: 'GET' });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return {
+      success: true,
+      data: {
+        subscriptions: (data.subscriptions || []) as SafePushSubscription[],
+        pushStatus: data.pushStatus as WebPushStatus,
+      },
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to load device push settings.' };
+  }
+}
+
+export async function subscribePushApi(payload: {
+  subscription: { endpoint: string; keys: { p256dh: string; auth: string } };
+  deviceLabel?: string;
+  invitationToken?: string;
+  ackToken?: string;
+}): Promise<WorkspaceResult<SafePushSubscription>> {
+  try {
+    const response = await apiFetch(`${API_EMERGENCY}/push/subscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: data.subscription as SafePushSubscription, message: data.message };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to save push subscription.' };
+  }
+}
+
+export async function unsubscribePushApi(payload: {
+  endpoint: string;
+  invitationToken?: string;
+  ackToken?: string;
+}): Promise<WorkspaceResult<{ revoked: boolean }>> {
+  try {
+    const response = await apiFetch(`${API_EMERGENCY}/push/unsubscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: { revoked: Boolean(data.revoked) }, message: data.message };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to disable browser push alerts.' };
+  }
+}
+
+export async function getPendingSosAlertsApi(): Promise<WorkspaceResult<LiveSosAlert[]>> {
+  try {
+    const response = await apiFetch(`${API_EMERGENCY}/pending-alerts`, { method: 'GET' });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: (data.alerts || []) as LiveSosAlert[] };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to sync pending SOS alerts.' };
+  }
+}
+
+export async function acknowledgeEmergencyForUserApi(
+  eventId: string,
+  recipientId?: string
+): Promise<
+  WorkspaceResult<{
+    eventId: string;
+    recipientId: string;
+    contactName: string;
+    requesterName: string;
+    acknowledgedAt: string;
+  }>
+> {
+  try {
+    const response = await apiFetch(
+      `${API_EMERGENCY}/events/${encodeURIComponent(eventId)}/acknowledge`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(recipientId ? { recipientId } : {}),
+      }
+    );
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data, message: data.message };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to confirm alert acknowledgement.' };
   }
 }

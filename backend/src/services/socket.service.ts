@@ -16,10 +16,17 @@ import {
 import { pool } from '../config/database';
 
 let ioInstance: SocketIOServer | null = null;
+type UserConnectSyncHandler = (userId: string, socket: Socket) => Promise<void> | void;
+let userSocketConnectHandler: UserConnectSyncHandler | null = null;
 
 const ownerRoom = (journeyId: string) => `journey:${journeyId}:owner`;
 const recipientRoom = (journeyId: string, recipientId: string) =>
   `journey:${journeyId}:recipient:${recipientId}`;
+const userSosRoom = (userId: string) => `user:${userId}`;
+
+export const registerUserSocketConnectHandler = (handler: UserConnectSyncHandler): void => {
+  userSocketConnectHandler = handler;
+};
 
 /**
  * Initialize authenticated Socket.IO rooms for real-time Journey Guardian updates.
@@ -117,8 +124,25 @@ export const initializeSocketServer = (
   });
 
   io.on('connection', (socket: Socket) => {
-    if (socket.data.role === 'owner' && socket.data.journeyId) {
-      void socket.join(ownerRoom(socket.data.journeyId));
+    if (socket.data.role === 'owner') {
+      if (socket.data.userId) {
+        void socket.join(userSosRoom(socket.data.userId));
+        if (userSocketConnectHandler) {
+          void Promise.resolve(userSocketConnectHandler(socket.data.userId, socket)).catch((err) => {
+            console.error('⚠️ [Socket] SOS pending sync error on connect:', err?.message || err);
+          });
+        }
+        socket.on('sos:sync-pending', () => {
+          if (userSocketConnectHandler && socket.data.userId) {
+            void Promise.resolve(userSocketConnectHandler(socket.data.userId, socket)).catch(
+              () => undefined
+            );
+          }
+        });
+      }
+      if (socket.data.journeyId) {
+        void socket.join(ownerRoom(socket.data.journeyId));
+      }
     } else if (
       socket.data.role === 'recipient' &&
       socket.data.journeyId &&
@@ -188,4 +212,121 @@ export const revokeRecipientSockets = (journeyId: string, recipientId: string): 
     message: 'Access to this journey was revoked by the owner.',
   });
   ioInstance.in(room).disconnectSockets(true);
+};
+
+export const getConnectedUserSocketCount = (userId: string): number => {
+  if (!ioInstance || !userId) return 0;
+  return ioInstance.sockets.adapter.rooms.get(userSosRoom(userId))?.size ?? 0;
+};
+
+export interface SocketSosAlertPayload {
+  eventId: string;
+  recipientId: string;
+  requesterName: string;
+  requesterPhone: string | null;
+  contactName: string;
+  activatedAt: string;
+  note: string | null;
+  locationAllowed: boolean;
+  locationLat: number | null;
+  locationLng: number | null;
+  locationAccuracyMeters: number | null;
+  locationLabel: string | null;
+  mapUrl: string | null;
+  ackToken: string;
+  ackUrl: string;
+}
+
+export const SOCKET_RECEIPT_TIMEOUT_MS = 4000;
+
+export interface SocketAlertDeliveryResult {
+  socketCount: number;
+  confirmed: boolean;
+  timedOut: boolean;
+}
+
+const emitSingleSocketWithReceipt = (
+  sock: Pick<Socket, 'timeout' | 'emit'>,
+  payload: SocketSosAlertPayload,
+  timeoutMs: number
+): Promise<{ confirmed: boolean; timedOut: boolean }> =>
+  new Promise((resolve) => {
+    try {
+      sock.timeout(timeoutMs).emit(
+        'sos:alert',
+        payload,
+        (err: unknown, response?: { received?: boolean; eventId?: string; recipientId?: string }) => {
+          if (err) {
+            resolve({ confirmed: false, timedOut: true });
+            return;
+          }
+          const isValidReceipt =
+            Boolean(response?.received) &&
+            response?.eventId === payload.eventId &&
+            response?.recipientId === payload.recipientId;
+          resolve({ confirmed: isValidReceipt, timedOut: false });
+        }
+      );
+    } catch {
+      resolve({ confirmed: false, timedOut: false });
+    }
+  });
+
+/**
+ * Emit an SOS alert to an authenticated recipient's connected Socket.IO session(s) and
+ * wait up to timeoutMs for an explicit client receipt callback.
+ * Server emission without a matching client confirmation returns confirmed=false.
+ */
+export const emitSosAlertToUser = async (
+  userId: string,
+  payload: SocketSosAlertPayload,
+  targetSocket?: Socket,
+  timeoutMs: number = SOCKET_RECEIPT_TIMEOUT_MS
+): Promise<SocketAlertDeliveryResult> => {
+  if (targetSocket) {
+    if (targetSocket.data?.userId && targetSocket.data.userId !== userId) {
+      return { socketCount: 0, confirmed: false, timedOut: false };
+    }
+    const outcome = await emitSingleSocketWithReceipt(targetSocket, payload, timeoutMs);
+    return {
+      socketCount: 1,
+      confirmed: outcome.confirmed,
+      timedOut: outcome.timedOut,
+    };
+  }
+
+  if (!ioInstance) {
+    return { socketCount: 0, confirmed: false, timedOut: false };
+  }
+
+  const sockets = await ioInstance.in(userSosRoom(userId)).fetchSockets();
+  if (sockets.length === 0) {
+    return { socketCount: 0, confirmed: false, timedOut: false };
+  }
+
+  const outcomes = await Promise.all(
+    sockets.map((s) => emitSingleSocketWithReceipt(s as unknown as Socket, payload, timeoutMs))
+  );
+
+  return {
+    socketCount: sockets.length,
+    confirmed: outcomes.some((o) => o.confirmed),
+    timedOut: outcomes.every((o) => o.timedOut),
+  };
+};
+
+export const emitSosClearedToUser = (
+  userId: string,
+  payload: { eventId: string; recipientId?: string; reason: 'ACKNOWLEDGED' | 'RESOLVED' | 'CANCELLED' | 'EXPIRED' }
+): void => {
+  if (!ioInstance) return;
+  ioInstance.to(userSosRoom(userId)).emit('sos:cleared', payload);
+};
+
+export const emitSosStatusToOwner = (
+  ownerUserId: string,
+  payload: { eventId: string; recipientId?: string; realtimeDeliveryStatus?: string; acknowledgedAt?: string }
+): void => {
+  if (!ioInstance) return;
+  ioInstance.to(userSosRoom(ownerUserId)).emit('sos:recipient-status', payload);
 };
