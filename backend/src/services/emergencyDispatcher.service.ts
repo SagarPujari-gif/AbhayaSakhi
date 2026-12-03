@@ -10,12 +10,34 @@ import {
   saveRecipientDeliveryOutcome,
 } from '../models/emergency.model';
 import {
+  SendEmailResult,
   sendEmergencySosAlertEmail,
   validateRecipientDomain,
 } from './email.service';
 import { sendEmergencySosSms } from './sms.service';
 
-const deliverEmailChannel = async (params: {
+/**
+ * Maps provider send outcomes to attempt states without claiming confirmed inbox delivery.
+ * - ACCEPTED_BY_PROVIDER -> attempt status 'ACCEPTED' (never 'DELIVERED')
+ * - TIMED_OUT / UNKNOWN_OUTCOME -> attempt status 'UNKNOWN' (and recipient remains retryable)
+ * - REJECTED / NETWORK_ERROR / CONFIG_ERROR -> attempt status 'FAILED'
+ */
+export const resolveEmailPersistenceOutcome = (
+  emailResult: SendEmailResult
+): { success: boolean; deliveryState: 'ACCEPTED' | 'FAILED' | 'UNKNOWN' } => {
+  if (emailResult.success) {
+    return { success: true, deliveryState: 'ACCEPTED' };
+  }
+  if (
+    emailResult.deliveryOutcome === 'TIMED_OUT' ||
+    emailResult.deliveryOutcome === 'UNKNOWN_OUTCOME'
+  ) {
+    return { success: false, deliveryState: 'UNKNOWN' };
+  }
+  return { success: false, deliveryState: 'FAILED' };
+};
+
+export const deliverEmailChannel = async (params: {
   eventId: string;
   recipientId: string;
   attemptNumber: number;
@@ -39,6 +61,7 @@ const deliverEmailChannel = async (params: {
       channel: 'EMAIL',
       attemptNumber: params.attemptNumber,
       success: false,
+      deliveryState: 'FAILED',
       errorMessage: domainCheck.reason || 'Recipient domain rejected email delivery.',
     });
     return false;
@@ -56,19 +79,23 @@ const deliverEmailChannel = async (params: {
     ackUrl: params.ackUrl,
   });
 
+  const persisted = resolveEmailPersistenceOutcome(emailResult);
+
   await saveRecipientDeliveryOutcome({
     recipientId: params.recipientId,
     eventId: params.eventId,
     channel: 'EMAIL',
+    emailProvider: emailResult.provider,
     attemptNumber: params.attemptNumber,
-    success: emailResult.success,
+    success: persisted.success,
+    deliveryState: persisted.deliveryState,
     messageId: emailResult.messageId,
     errorMessage: emailResult.error,
-    ackTokenHash: emailResult.success ? params.ackTokenHash : undefined,
-    ackTokenExpiresAt: emailResult.success ? params.ackExpiresAt : undefined,
+    ackTokenHash: persisted.success ? params.ackTokenHash : undefined,
+    ackTokenExpiresAt: persisted.success ? params.ackExpiresAt : undefined,
   });
 
-  return emailResult.success;
+  return persisted.success;
 };
 
 const deliverSmsChannel = async (params: {
@@ -340,18 +367,31 @@ export const enqueueEmergencyDispatch = (eventId: string): void => {
 };
 
 /**
- * Retry sending failed channel(s) for one recipient without resending delivered channels.
+ * Retry sending failed or explicitly confirmed unknown channel(s) for one recipient
+ * without resending already-accepted or delivered channels.
  */
 export const retryFailedRecipientNow = async (
   userId: string,
   eventId: string,
   recipientId: string,
-  channelFilter: 'ALL_FAILED' | 'EMAIL' | 'SMS' = 'ALL_FAILED'
+  channelFilter: 'ALL_FAILED' | 'EMAIL' | 'SMS' = 'ALL_FAILED',
+  options?: { confirmDuplicateRisk?: boolean }
 ): Promise<
-  | { success: true; delivered: boolean }
-  | { success: false; code: 'NOT_FOUND' | 'CONFLICT'; error: string }
+  | { success: true; accepted: boolean; delivered: boolean }
+  | {
+      success: false;
+      code: 'NOT_FOUND' | 'CONFLICT';
+      errorCode?: 'UNKNOWN_RETRY_CONFIRMATION_REQUIRED' | 'ALREADY_ACCEPTED';
+      error: string;
+    }
 > => {
-  const claimed = await claimRecipientForRetry(userId, eventId, recipientId, channelFilter);
+  const claimed = await claimRecipientForRetry(
+    userId,
+    eventId,
+    recipientId,
+    channelFilter,
+    options
+  );
   if (!claimed.success) {
     return claimed;
   }
@@ -373,17 +413,19 @@ export const retryFailedRecipientNow = async (
     recipient: claimed.recipient,
   });
 
-  const anyDelivered =
+  const anyAccepted = outcome.emailOk || outcome.smsOk;
+  const allRetriedAccepted =
     (!claimed.retryEmail || outcome.emailOk) && (!claimed.retrySms || outcome.smsOk);
 
   await recordUserActivity({
     userId,
     category: 'EMERGENCY',
-    title: anyDelivered
-      ? `Retried SOS notification delivered to ${claimed.recipient.contact_name}`
+    title: allRetriedAccepted
+      ? `Retried SOS notification accepted for ${claimed.recipient.contact_name}`
       : `Retried SOS notification failed for ${claimed.recipient.contact_name}`,
     detail: `Email=${claimed.retryEmail ? outcome.emailOk : 'skipped'} SMS=${claimed.retrySms ? outcome.smsOk : 'skipped'}`,
   });
 
-  return { success: true, delivered: outcome.emailOk || outcome.smsOk };
+  // Never report delivered=true solely because email or SMS provider accepted the request
+  return { success: true, accepted: anyAccepted, delivered: false };
 };

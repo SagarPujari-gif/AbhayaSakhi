@@ -383,11 +383,15 @@ export const postRetryRecipientNotification = async (
       req.body?.channel === 'EMAIL' || req.body?.channel === 'SMS'
         ? req.body.channel
         : 'ALL_FAILED';
+    const confirmDuplicateRisk = req.body?.confirmDuplicateRisk === true;
 
-    const retryRes = await retryFailedRecipientNow(userId, eventId, recipientId, requestedChannel);
+    const retryRes = await retryFailedRecipientNow(userId, eventId, recipientId, requestedChannel, {
+      confirmDuplicateRisk,
+    });
     if (!retryRes.success) {
       res.status(retryRes.code === 'NOT_FOUND' ? 404 : 409).json({
         status: 'error',
+        errorCode: retryRes.errorCode,
         error: retryRes.error,
       });
       return;
@@ -395,12 +399,13 @@ export const postRetryRecipientNotification = async (
 
     const updatedDetails = await getEmergencyEventDetails(userId, eventId);
 
-    res.status(retryRes.delivered ? 200 : 502).json({
-      status: retryRes.delivered ? 'ok' : 'error',
+    res.status(retryRes.accepted ? 200 : 502).json({
+      status: retryRes.accepted ? 'ok' : 'error',
+      providerAccepted: retryRes.accepted,
       delivered: retryRes.delivered,
-      message: retryRes.delivered
-        ? 'Retry notification delivered cleanly without duplicating succeeded channels.'
-        : 'Retry attempt failed again. Check recipient status details.',
+      message: retryRes.accepted
+        ? 'Retry notification accepted cleanly by provider without duplicating previously accepted channels.'
+        : 'Retry attempt did not receive provider acceptance. Check recipient status details.',
       event: updatedDetails?.event ?? null,
     });
   } catch (err) {

@@ -9,6 +9,7 @@ import {
 } from '../middlewares/upload.middleware';
 import {
   getProfile,
+  getUserAvatar,
   updateProfile,
   uploadPhoto,
   deletePhoto,
@@ -53,6 +54,9 @@ router.post('/me/phone/send-otp', phoneOtpLimiter, postSendProfilePhoneOtp);
 router.post('/me/phone/verify-otp', verifyPhoneOtpLimiter, postVerifyProfilePhoneOtp);
 router.patch('/me/phone/consent', patchProfilePhoneConsent);
 router.delete('/me/phone', deleteProfilePhone);
+
+// GET /api/profile/avatars/:userId
+router.get('/avatars/:userId', getUserAvatar);
 
 // POST /api/profile/me/photo
 router.post(

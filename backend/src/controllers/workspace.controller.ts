@@ -46,6 +46,8 @@ import {
   sendContactInvitationEmail,
   sendContactVerificationOtpEmail,
   validateRecipientDomain,
+  buildEmailDeliveryStatusMeta,
+  SendEmailResult,
 } from '../services/email.service';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -490,8 +492,28 @@ export const removeTrustedContact = async (
 };
 
 // -----------------------------------------------------------------
-// Contact Email Verification OTP (Gmail SMTP)
+// Contact Email Verification OTP (Configured Email Provider)
 // -----------------------------------------------------------------
+
+export const buildContactOtpResponse = (emailResult: SendEmailResult) => {
+  const emailStatus = buildEmailDeliveryStatusMeta(emailResult);
+  if (!emailResult.success) {
+    return {
+      status: 'error' as const,
+      error: emailResult.error || 'Failed to submit verification code to the email provider.',
+      errorCode: emailResult.errorCode,
+      ...emailStatus,
+    };
+  }
+
+  return {
+    status: 'ok' as const,
+    message:
+      'Verification code accepted by email provider for delivery to contact email. Valid for 10 minutes.',
+    ...emailStatus,
+    retryAfter: 60,
+  };
+};
 
 export const postSendContactOtp = async (
   req: Request,
@@ -567,26 +589,20 @@ export const postSendContactOtp = async (
     if (!emailResult.success) {
       await deleteContactOtpById(otpResult.otpId);
       const statusCode = emailResult.errorCode === 'RECIPIENT_REJECTED' ? 400 : 502;
-      res.status(statusCode).json({
-        status: 'error',
-        error: emailResult.error || 'Failed to deliver verification code via Gmail SMTP.',
-      });
+      res.status(statusCode).json(buildContactOtpResponse(emailResult));
       return;
     }
+
+    const otpResponse = buildContactOtpResponse(emailResult);
 
     await recordUserActivity({
       userId,
       category: 'CONTACT',
       title: 'Sent contact email verification code',
-      detail: `${contact.contactName} via Gmail SMTP`,
+      detail: `${contact.contactName} via ${otpResponse.provider === 'brevo' ? 'Brevo API' : 'SMTP'}`,
     });
 
-    res.status(200).json({
-      status: 'ok',
-      message: 'Verification code sent to contact email via Gmail SMTP. Valid for 10 minutes.',
-      smtpAccepted: true,
-      retryAfter: 60,
-    });
+    res.status(200).json(otpResponse);
   } catch (err) {
     next(err);
   }
@@ -658,8 +674,30 @@ export const postVerifyContactOtp = async (
 };
 
 // -----------------------------------------------------------------
-// Contact Invitation & Consent (Gmail SMTP + Public Token Routes)
+// Contact Invitation & Consent (Configured Email Provider + Public Token Routes)
 // -----------------------------------------------------------------
+
+export const buildContactInviteResponse = <TContact>(
+  emailResult: SendEmailResult,
+  contact?: TContact
+) => {
+  const emailStatus = buildEmailDeliveryStatusMeta(emailResult);
+  if (!emailResult.success) {
+    return {
+      status: 'error' as const,
+      error: emailResult.error || 'Failed to submit invitation email to the email provider.',
+      errorCode: emailResult.errorCode,
+      ...emailStatus,
+    };
+  }
+
+  return {
+    status: 'ok' as const,
+    message: 'Trusted contact invitation accepted by email provider. Awaiting explicit response.',
+    ...emailStatus,
+    contact,
+  };
+};
 
 export const postSendContactInvitation = async (
   req: Request,
@@ -733,10 +771,7 @@ export const postSendContactInvitation = async (
         previousInvitationStatus: previousStatus,
       });
       const statusCode = emailResult.errorCode === 'RECIPIENT_REJECTED' ? 400 : 502;
-      res.status(statusCode).json({
-        status: 'error',
-        error: emailResult.error || 'Failed to deliver invitation email via Gmail SMTP.',
-      });
+      res.status(statusCode).json(buildContactInviteResponse(emailResult));
       return;
     }
 
@@ -748,12 +783,7 @@ export const postSendContactInvitation = async (
       detail: `${contact.contactName} invited via email`,
     });
 
-    res.status(200).json({
-      status: 'ok',
-      message: 'Trusted contact invitation sent via email. Awaiting explicit response.',
-      smtpAccepted: true,
-      contact: refreshed,
-    });
+    res.status(200).json(buildContactInviteResponse(emailResult, refreshed));
   } catch (err) {
     next(err);
   }

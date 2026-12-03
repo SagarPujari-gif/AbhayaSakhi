@@ -3,20 +3,78 @@ import dns from 'dns/promises';
 import nodemailer from 'nodemailer';
 import { env } from '../config/env';
 
-// Initialize the Nodemailer transporter using validated Gmail SMTP configuration
-export const transporter = nodemailer.createTransport({
-  host: env.SMTP_HOST,
-  port: env.SMTP_PORT,
-  secure: env.SMTP_SECURE, // true for 465, false for 587
-  family: 4,
-  auth: {
-    user: env.SMTP_USER,
-    pass: env.SMTP_PASS,
-  },
-  connectionTimeout: 15_000,
-  greetingTimeout: 12_000,
-  socketTimeout: 20_000,
-} as any);
+export const BREVO_API_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
+export const DEFAULT_BREVO_TIMEOUT_MS = 10_000;
+
+export type EmailProviderName = 'smtp' | 'brevo';
+
+export type EmailDeliveryOutcome =
+  | 'ACCEPTED_BY_PROVIDER'
+  | 'REJECTED'
+  | 'TIMED_OUT'
+  | 'NETWORK_ERROR'
+  | 'CONFIG_ERROR'
+  | 'UNKNOWN_OUTCOME';
+
+export interface EmailAddress {
+  email: string;
+  name?: string;
+}
+
+export type EmailRecipientInput = string | EmailAddress;
+
+export interface EmailDispatchPayload {
+  recipientEmail?: string;
+  to?: EmailRecipientInput | EmailRecipientInput[];
+  cc?: EmailRecipientInput | EmailRecipientInput[];
+  bcc?: EmailRecipientInput | EmailRecipientInput[];
+  replyTo?: EmailRecipientInput;
+  subject: string;
+  html: string;
+  text: string;
+  headers?: Record<string, string>;
+}
+
+export interface EmailProvider {
+  readonly name: EmailProviderName;
+  send(payload: EmailDispatchPayload): Promise<SendEmailResult>;
+}
+
+export interface SmtpTransporterLike {
+  sendMail(mailOptions: Record<string, unknown>): Promise<any>;
+  verify(): Promise<unknown>;
+}
+
+// Lazy/conditional Nodemailer transporter for local SMTP delivery
+export const createSmtpTransporter = (config?: {
+  host?: string;
+  port?: number;
+  secure?: boolean;
+  user?: string;
+  pass?: string;
+}): SmtpTransporterLike => {
+  const user = config?.user ?? env.SMTP_USER;
+  const pass = config?.pass ?? env.SMTP_PASS;
+  return nodemailer.createTransport({
+    host: config?.host ?? env.SMTP_HOST,
+    port: config?.port ?? env.SMTP_PORT,
+    secure: config?.secure ?? env.SMTP_SECURE, // true for 465, false for 587
+    family: 4,
+    ...(user && pass
+      ? {
+          auth: {
+            user,
+            pass,
+          },
+        }
+      : {}),
+    connectionTimeout: 15_000,
+    greetingTimeout: 12_000,
+    socketTimeout: 20_000,
+  } as any);
+};
+
+export const transporter = createSmtpTransporter();
 
 export type EmailErrorCode =
   | 'AUTH_ERROR'
@@ -28,7 +86,10 @@ export type EmailErrorCode =
 
 export interface SendEmailResult {
   success: boolean;
+  provider?: EmailProviderName;
+  providerAccepted?: boolean;
   smtpAccepted?: boolean;
+  deliveryOutcome?: EmailDeliveryOutcome;
   messageId?: string;
   errorCode?: EmailErrorCode;
   error?: string;
@@ -221,11 +282,113 @@ export const validateRecipientDomain = async (
   }
 };
 
+const BASIC_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 /**
- * Safely verifies connectivity to the SMTP server.
+ * Parses either a plain email, "Display Name <email>" string, or EmailAddress object.
+ */
+export const parseEmailAddress = (input: EmailRecipientInput): EmailAddress | null => {
+  if (typeof input === 'object' && input !== null) {
+    const email = String(input.email || '').toLowerCase().trim();
+    if (!BASIC_EMAIL_REGEX.test(email)) return null;
+    const name = input.name?.trim();
+    return name ? { email, name } : { email };
+  }
+
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+
+  const angleMatch = raw.match(/^(.*)<([^<>]+)>$/);
+  if (angleMatch) {
+    const displayName = angleMatch[1].trim().replace(/^["']|["']$/g, '').trim();
+    const email = angleMatch[2].toLowerCase().trim();
+    if (!BASIC_EMAIL_REGEX.test(email)) return null;
+    return displayName ? { email, name: displayName } : { email };
+  }
+
+  const email = raw.toLowerCase();
+  if (!BASIC_EMAIL_REGEX.test(email)) return null;
+  return { email };
+};
+
+const normalizeRecipientList = (
+  input?: EmailRecipientInput | EmailRecipientInput[]
+): EmailAddress[] => {
+  if (!input) return [];
+  const items = Array.isArray(input) ? input : [input];
+  const expanded: EmailRecipientInput[] = [];
+
+  for (const item of items) {
+    if (typeof item === 'string' && item.includes(',')) {
+      for (const part of item.split(',')) {
+        expanded.push(part);
+      }
+    } else {
+      expanded.push(item);
+    }
+  }
+
+  const deduped = new Map<string, EmailAddress>();
+  for (const entry of expanded) {
+    const parsed = parseEmailAddress(entry);
+    if (parsed && !deduped.has(parsed.email)) {
+      deduped.set(parsed.email, parsed);
+    }
+  }
+
+  return Array.from(deduped.values());
+};
+
+const formatSmtpAddress = (addr: EmailAddress): string =>
+  addr.name ? `${addr.name} <${addr.email}>` : addr.email;
+
+const resolveBrevoSender = (overrides?: {
+  senderEmail?: string;
+  senderName?: string;
+  smtpFrom?: string;
+}): EmailAddress | null => {
+  const smtpParsed = parseEmailAddress(overrides?.smtpFrom ?? env.SMTP_FROM);
+  const emailRaw = (overrides?.senderEmail ?? env.BREVO_SENDER_EMAIL ?? '').trim().toLowerCase();
+  if (!BASIC_EMAIL_REGEX.test(emailRaw)) {
+    return null;
+  }
+  const nameRaw =
+    (overrides?.senderName ?? env.BREVO_SENDER_NAME)?.trim() ||
+    smtpParsed?.name ||
+    'AbhayaSakhi';
+  return { email: emailRaw, name: nameRaw };
+};
+
+const sanitizeForLog = (raw: unknown, secret?: string): string => {
+  let text = String(raw || '').replace(/[\r\n]+/g, ' ').trim();
+  if (secret && secret.trim()) {
+    text = text.split(secret.trim()).join('[REDACTED]');
+  }
+  text = text.replace(/xkeysib-[a-zA-Z0-9_-]+/g, '[REDACTED_BREVO_KEY]');
+  return text.slice(0, 180);
+};
+
+/**
+ * Safely verifies connectivity to the configured email provider.
  * Never exposes credentials or passwords in output or errors.
  */
 export const verifySmtpConnection = async (): Promise<SmtpVerifyResult> => {
+  if (env.EMAIL_PROVIDER === 'brevo') {
+    const sender = resolveBrevoSender();
+    const apiKey = env.BREVO_API_KEY?.trim();
+    if (!apiKey || !sender) {
+      return {
+        success: false,
+        errorCode: 'AUTH_ERROR',
+        message: 'Brevo email configuration is incomplete.',
+      };
+    }
+    return {
+      success: true,
+      message: 'Brevo HTTPS email provider is configured.',
+    };
+  }
+
   try {
     await transporter.verify();
     return {
@@ -242,98 +405,480 @@ export const verifySmtpConnection = async (): Promise<SmtpVerifyResult> => {
   }
 };
 
+export interface SmtpProviderOptions {
+  transporter?: SmtpTransporterLike;
+  from?: string;
+}
+
 /**
- * Shared internal Gmail SMTP dispatch helper with recipient acceptance inspection.
+ * Creates the Nodemailer SMTP email provider (retained for local development).
  */
-const dispatchSmtpEmail = async (params: {
-  recipientEmail: string;
-  subject: string;
-  html: string;
-  text: string;
-}): Promise<SendEmailResult> => {
-  const normalizedRecipient = params.recipientEmail.toLowerCase().trim();
-  const maxAttempts = 2;
+export const createSmtpEmailProvider = (
+  options?: SmtpProviderOptions
+): EmailProvider => {
+  const smtpClient = options?.transporter ?? transporter;
+  const fromHeader = options?.from ?? env.SMTP_FROM;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const info = await transporter.sendMail({
-        from: env.SMTP_FROM,
-        to: normalizedRecipient,
-        subject: params.subject,
-        html: params.html,
-        text: params.text,
-        headers: {
-          'X-Entity-Ref-ID': crypto.randomUUID(),
-        },
-      });
-
-      const rejectedList = Array.isArray(info.rejected)
-        ? info.rejected.map((a: any) => String(a).toLowerCase().trim())
-        : [];
-      const acceptedList = Array.isArray(info.accepted)
-        ? info.accepted.map((a: any) => String(a).toLowerCase().trim())
-        : [];
-
-      if (
-        rejectedList.length > 0 ||
-        acceptedList.length === 0 ||
-        !acceptedList.includes(normalizedRecipient)
-      ) {
-        console.error('⚠️ [EmailService] SMTP server rejected recipient:', {
-          rejectedCount: rejectedList.length,
-          acceptedCount: acceptedList.length,
-          response: info.response,
-        });
+  return {
+    name: 'smtp',
+    async send(payload: EmailDispatchPayload): Promise<SendEmailResult> {
+      const toList = normalizeRecipientList(payload.to ?? payload.recipientEmail);
+      if (toList.length === 0) {
         return {
           success: false,
+          provider: 'smtp',
+          providerAccepted: false,
           smtpAccepted: false,
+          deliveryOutcome: 'REJECTED',
           errorCode: 'RECIPIENT_REJECTED',
-          error:
-            'The email address was rejected by the mail server. Please check the spelling of your email address.',
+          error: 'Please provide a valid recipient email address.',
         };
       }
 
-      return {
-        success: true,
-        smtpAccepted: true,
-        messageId: info.messageId,
-      };
-    } catch (err: any) {
-      const classified = classifySmtpError(err);
-      console.error(
-        `⚠️ [EmailService] SMTP delivery error (attempt ${attempt}/${maxAttempts}):`,
-        classified.errorCode,
-        err?.code || 'NO_CODE',
-        err?.responseCode || ''
-      );
-      if (classified.errorCode === 'CONNECTION_ERROR' && attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, 800));
-        continue;
+      const ccList = normalizeRecipientList(payload.cc);
+      const bccList = normalizeRecipientList(payload.bcc);
+      const replyToAddr = payload.replyTo ? parseEmailAddress(payload.replyTo) : null;
+      const expectedEmails = new Set(toList.map((r) => r.email));
+      const maxAttempts = 2;
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          const info = await smtpClient.sendMail({
+            from: fromHeader,
+            to: toList.map(formatSmtpAddress).join(', '),
+            ...(ccList.length > 0 ? { cc: ccList.map(formatSmtpAddress).join(', ') } : {}),
+            ...(bccList.length > 0 ? { bcc: bccList.map(formatSmtpAddress).join(', ') } : {}),
+            ...(replyToAddr ? { replyTo: formatSmtpAddress(replyToAddr) } : {}),
+            subject: payload.subject,
+            html: payload.html,
+            text: payload.text,
+            headers: {
+              'X-Entity-Ref-ID': crypto.randomUUID(),
+              ...payload.headers,
+            },
+          });
+
+          const rejectedList = Array.isArray(info.rejected)
+            ? info.rejected.map((a: any) => String(a).toLowerCase().trim())
+            : [];
+          const acceptedList = Array.isArray(info.accepted)
+            ? info.accepted.map((a: any) => String(a).toLowerCase().trim())
+            : [];
+
+          const allExpectedAccepted = Array.from(expectedEmails).every((email) =>
+            acceptedList.includes(email)
+          );
+
+          if (rejectedList.length > 0 || acceptedList.length === 0 || !allExpectedAccepted) {
+            console.error('⚠️ [EmailService] SMTP server rejected recipient:', {
+              rejectedCount: rejectedList.length,
+              acceptedCount: acceptedList.length,
+              response: info.response,
+            });
+            return {
+              success: false,
+              provider: 'smtp',
+              providerAccepted: false,
+              smtpAccepted: false,
+              deliveryOutcome: 'REJECTED',
+              errorCode: 'RECIPIENT_REJECTED',
+              error:
+                'The email address was rejected by the mail server. Please check the spelling of your email address.',
+            };
+          }
+
+          return {
+            success: true,
+            provider: 'smtp',
+            providerAccepted: true,
+            smtpAccepted: true,
+            deliveryOutcome: 'ACCEPTED_BY_PROVIDER',
+            messageId: info.messageId,
+          };
+        } catch (err: any) {
+          const classified = classifySmtpError(err);
+          console.error(
+            `⚠️ [EmailService] SMTP delivery error (attempt ${attempt}/${maxAttempts}):`,
+            classified.errorCode,
+            err?.code || 'NO_CODE',
+            err?.responseCode || ''
+          );
+          if (classified.errorCode === 'CONNECTION_ERROR' && attempt < maxAttempts) {
+            await new Promise((r) => setTimeout(r, 800));
+            continue;
+          }
+          return {
+            success: false,
+            provider: 'smtp',
+            providerAccepted: false,
+            smtpAccepted: false,
+            deliveryOutcome:
+              classified.errorCode === 'CONNECTION_ERROR' ? 'NETWORK_ERROR' : 'REJECTED',
+            errorCode: classified.errorCode,
+            error: classified.userMessage,
+          };
+        }
       }
+
       return {
         success: false,
+        provider: 'smtp',
+        providerAccepted: false,
         smtpAccepted: false,
-        errorCode: classified.errorCode,
-        error: classified.userMessage,
+        deliveryOutcome: 'NETWORK_ERROR',
+        errorCode: 'CONNECTION_ERROR',
+        error: 'Could not reach the email server in time. Please try again in a few moments.',
       };
-    }
+    },
+  };
+};
+
+export interface BrevoProviderOptions {
+  apiKey?: string;
+  senderEmail?: string;
+  senderName?: string;
+  smtpFrom?: string;
+  timeoutMs?: number;
+  endpoint?: string;
+  fetchImpl?: typeof fetch;
+}
+
+const classifyBrevoHttpError = (
+  status: number,
+  parsedBody: Record<string, unknown> | null
+): {
+  errorCode: EmailErrorCode;
+  deliveryOutcome: EmailDeliveryOutcome;
+  userMessage: string;
+} => {
+  if (status === 401 || status === 403) {
+    return {
+      errorCode: 'AUTH_ERROR',
+      deliveryOutcome: 'REJECTED',
+      userMessage:
+        'Transactional email authentication failed. Please contact the administrator to verify email provider configuration.',
+    };
+  }
+
+  if (status === 429) {
+    return {
+      errorCode: 'RATE_LIMITED',
+      deliveryOutcome: 'REJECTED',
+      userMessage:
+        'The email provider temporarily rate-limited message sending. Please wait a minute and try again.',
+    };
+  }
+
+  if (status >= 500) {
+    return {
+      errorCode: 'DELIVERY_FAILED',
+      deliveryOutcome: 'UNKNOWN_OUTCOME',
+      userMessage:
+        'The transactional email service returned a server error. Delivery is unconfirmed; please try again shortly.',
+    };
+  }
+
+  const providerCode = String(parsedBody?.code || '').toLowerCase();
+  const providerMessage = String(parsedBody?.message || '').toLowerCase();
+  const combined = `${providerCode} ${providerMessage}`;
+
+  if (
+    combined.includes('sender') ||
+    combined.includes('unverified') ||
+    combined.includes('unauthorized sender')
+  ) {
+    return {
+      errorCode: 'AUTH_ERROR',
+      deliveryOutcome: 'REJECTED',
+      userMessage:
+        'Transactional email sender configuration was rejected by the email provider. Please verify the sender address.',
+    };
+  }
+
+  if (
+    combined.includes('recipient') ||
+    combined.includes('blacklisted') ||
+    combined.includes('blocked') ||
+    combined.includes('invalid email') ||
+    combined.includes('to is missing')
+  ) {
+    return {
+      errorCode: 'RECIPIENT_REJECTED',
+      deliveryOutcome: 'REJECTED',
+      userMessage:
+        'The email address was rejected by the email provider. Please check the spelling of the email address.',
+    };
   }
 
   return {
-    success: false,
-    smtpAccepted: false,
-    errorCode: 'CONNECTION_ERROR',
-    error: 'Could not reach the email server in time. Please try again in a few moments.',
+    errorCode: 'DELIVERY_FAILED',
+    deliveryOutcome: 'REJECTED',
+    userMessage:
+      'The transactional email request could not be accepted. Please verify the details and try again.',
   };
 };
 
 /**
- * Sends a branded 6-digit email verification OTP to the user via Gmail SMTP.
+ * Creates the Brevo HTTPS Transactional Email API v3 provider (for Render production).
+ * Never retries ambiguous timeouts or 5xx responses automatically to avoid duplicate alerts.
+ */
+export const createBrevoEmailProvider = (
+  options?: BrevoProviderOptions
+): EmailProvider => {
+  const endpoint = options?.endpoint ?? BREVO_API_ENDPOINT;
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_BREVO_TIMEOUT_MS;
+  const fetchFn = options?.fetchImpl ?? globalThis.fetch;
+
+  return {
+    name: 'brevo',
+    async send(payload: EmailDispatchPayload): Promise<SendEmailResult> {
+      const apiKey = (options?.apiKey ?? env.BREVO_API_KEY ?? '').trim();
+      const sender = resolveBrevoSender({
+        senderEmail: options?.senderEmail,
+        senderName: options?.senderName,
+        smtpFrom: options?.smtpFrom,
+      });
+
+      if (!apiKey || !sender) {
+        console.error('⚠️ [EmailService] Brevo configuration missing API key or valid sender email.');
+        return {
+          success: false,
+          provider: 'brevo',
+          providerAccepted: false,
+          smtpAccepted: false,
+          deliveryOutcome: 'CONFIG_ERROR',
+          errorCode: 'AUTH_ERROR',
+          error:
+            'Transactional email provider is not configured. Please verify Brevo API credentials.',
+        };
+      }
+
+      if (typeof fetchFn !== 'function') {
+        return {
+          success: false,
+          provider: 'brevo',
+          providerAccepted: false,
+          smtpAccepted: false,
+          deliveryOutcome: 'CONFIG_ERROR',
+          errorCode: 'DELIVERY_FAILED',
+          error: 'HTTPS client is unavailable in this Node runtime.',
+        };
+      }
+
+      const toList = normalizeRecipientList(payload.to ?? payload.recipientEmail);
+      if (toList.length === 0) {
+        return {
+          success: false,
+          provider: 'brevo',
+          providerAccepted: false,
+          smtpAccepted: false,
+          deliveryOutcome: 'REJECTED',
+          errorCode: 'RECIPIENT_REJECTED',
+          error: 'Please provide a valid recipient email address.',
+        };
+      }
+
+      const ccList = normalizeRecipientList(payload.cc);
+      const bccList = normalizeRecipientList(payload.bcc);
+      const replyToAddr = payload.replyTo ? parseEmailAddress(payload.replyTo) : null;
+
+      const requestBody: Record<string, unknown> = {
+        sender: {
+          name: sender.name || 'AbhayaSakhi',
+          email: sender.email,
+        },
+        to: toList,
+        ...(ccList.length > 0 ? { cc: ccList } : {}),
+        ...(bccList.length > 0 ? { bcc: bccList } : {}),
+        ...(replyToAddr ? { replyTo: replyToAddr } : {}),
+        subject: payload.subject,
+        htmlContent: payload.html,
+        textContent: payload.text,
+        headers: {
+          'X-Entity-Ref-ID': crypto.randomUUID(),
+          ...payload.headers,
+        },
+      };
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const response = await fetchFn(endpoint, {
+          method: 'POST',
+          headers: {
+            accept: 'application/json',
+            'content-type': 'application/json',
+            'api-key': apiKey,
+          },
+          body: JSON.stringify(requestBody),
+          signal: controller.signal,
+        });
+
+        const rawText = await response.text();
+        let parsedBody: Record<string, unknown> | null = null;
+        if (rawText) {
+          try {
+            const parsed = JSON.parse(rawText);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              parsedBody = parsed as Record<string, unknown>;
+            }
+          } catch {
+            parsedBody = null;
+          }
+        }
+
+        if (!response.ok) {
+          const classified = classifyBrevoHttpError(response.status, parsedBody);
+          const safeCode = sanitizeForLog(parsedBody?.code || 'HTTP_ERROR', apiKey);
+          console.error('⚠️ [EmailService] Brevo API rejected request:', {
+            httpStatus: response.status,
+            providerCode: safeCode || 'UNKNOWN',
+          });
+          return {
+            success: false,
+            provider: 'brevo',
+            providerAccepted: false,
+            smtpAccepted: false,
+            deliveryOutcome: classified.deliveryOutcome,
+            errorCode: classified.errorCode,
+            error: classified.userMessage,
+          };
+        }
+
+        const messageId =
+          parsedBody && typeof parsedBody.messageId === 'string'
+            ? parsedBody.messageId.trim()
+            : '';
+
+        if (!parsedBody || !messageId) {
+          console.error('⚠️ [EmailService] Malformed Brevo 2xx response (missing messageId).', {
+            httpStatus: response.status,
+          });
+          return {
+            success: false,
+            provider: 'brevo',
+            providerAccepted: false,
+            smtpAccepted: false,
+            deliveryOutcome: 'UNKNOWN_OUTCOME',
+            errorCode: 'DELIVERY_FAILED',
+            error:
+              'Received an unexpected response from the email provider. Delivery status is unconfirmed.',
+          };
+        }
+
+        // Provider API accepted message for queued processing; does not guarantee inbox placement
+        return {
+          success: true,
+          provider: 'brevo',
+          providerAccepted: true,
+          smtpAccepted: false,
+          deliveryOutcome: 'ACCEPTED_BY_PROVIDER',
+          messageId,
+        };
+      } catch (err: any) {
+        const isAbort =
+          err?.name === 'AbortError' ||
+          err?.name === 'TimeoutError' ||
+          String(err?.message || '').toLowerCase().includes('aborted');
+
+        if (isAbort) {
+          console.error('⚠️ [EmailService] Brevo API request timed out.');
+          return {
+            success: false,
+            provider: 'brevo',
+            providerAccepted: false,
+            smtpAccepted: false,
+            deliveryOutcome: 'TIMED_OUT',
+            errorCode: 'CONNECTION_ERROR',
+            error:
+              'Email provider request timed out before confirmation. Delivery status is unconfirmed.',
+          };
+        }
+
+        console.error(
+          '⚠️ [EmailService] Brevo network failure:',
+          sanitizeForLog(err?.code || err?.name || 'NETWORK_ERROR', apiKey)
+        );
+        return {
+          success: false,
+          provider: 'brevo',
+          providerAccepted: false,
+          smtpAccepted: false,
+          deliveryOutcome: 'NETWORK_ERROR',
+          errorCode: 'CONNECTION_ERROR',
+          error:
+            'Could not reach the transactional email service in time. Please try again in a few moments.',
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+};
+
+let emailProviderOverride: EmailProvider | null = null;
+
+/**
+ * Resolves the active email provider from EMAIL_PROVIDER unless overridden in isolated tests.
+ */
+export const getActiveEmailProvider = (): EmailProvider => {
+  if (emailProviderOverride) {
+    return emailProviderOverride;
+  }
+  return env.EMAIL_PROVIDER === 'brevo'
+    ? createBrevoEmailProvider()
+    : createSmtpEmailProvider();
+};
+
+/**
+ * Allows automated tests to substitute a mocked EmailProvider without mutating .env files.
+ */
+export const setEmailProviderOverrideForTests = (provider: EmailProvider | null): void => {
+  emailProviderOverride = provider;
+};
+
+export interface EmailDeliveryStatusMeta {
+  provider: EmailProviderName;
+  providerAccepted: boolean;
+  smtpAccepted: boolean;
+}
+
+/**
+ * Derives accurate provider status fields for API JSON serialization without claiming inbox delivery.
+ * Sets smtpAccepted=true ONLY when the SMTP provider actually accepted the message.
+ */
+export const buildEmailDeliveryStatusMeta = (
+  result: Pick<SendEmailResult, 'success' | 'provider' | 'providerAccepted' | 'smtpAccepted'>
+): EmailDeliveryStatusMeta => {
+  const provider: EmailProviderName = result.provider ?? env.EMAIL_PROVIDER;
+  const providerAccepted = Boolean(result.providerAccepted ?? result.success);
+  const smtpAccepted = provider === 'smtp' && Boolean(result.smtpAccepted ?? providerAccepted);
+
+  return {
+    provider,
+    providerAccepted,
+    smtpAccepted,
+  };
+};
+
+/**
+ * Dispatches any transactional email through the configured active provider ('smtp' or 'brevo').
+ */
+export const dispatchEmail = async (
+  params: EmailDispatchPayload
+): Promise<SendEmailResult> => {
+  const provider = getActiveEmailProvider();
+  return provider.send(params);
+};
+
+/**
+ * Sends a branded 6-digit email verification OTP to the user via the configured email provider.
  *
  * Security & Reliability Guardrails:
- * - Never logs passwords, app passwords, OTPs, or sensitive payload data.
- * - Inspects `info.accepted` and `info.rejected` and never claims success if rejected.
- * - Uses unique `X-Entity-Ref-ID` headers so Gmail does not collapse resent OTPs into old threads.
+ * - Never logs passwords, app passwords, API keys, OTPs, or sensitive payload data.
+ * - Inspects provider acceptance and never claims success if rejected or unconfirmed.
+ * - Uses unique `X-Entity-Ref-ID` headers so email clients do not collapse resent OTPs into old threads.
  */
 export const sendVerificationOtpEmail = async (
   recipientEmail: string,
@@ -475,7 +1020,7 @@ If you did not request this verification, please disregard this email.
 Never share this code with anyone.
   `.trim();
 
-  return dispatchSmtpEmail({
+  return dispatchEmail({
     recipientEmail: normalizedRecipient,
     subject: 'AbhayaSakhi — Verify Your Email Address',
     html: htmlContent,
@@ -484,7 +1029,7 @@ Never share this code with anyone.
 };
 
 /**
- * Sends a single-use password reset link to a verified AbhayaSakhi user via Gmail SMTP.
+ * Sends a single-use password reset link to a verified AbhayaSakhi user via the configured email provider.
  * Never logs the reset URL or token.
  */
 export const sendPasswordResetEmail = async (
@@ -627,7 +1172,7 @@ ${resetUrl}
 If you did not request a password reset, please ignore this email. Your password will remain unchanged.
   `.trim();
 
-  return dispatchSmtpEmail({
+  return dispatchEmail({
     recipientEmail: normalizedRecipient,
     subject: 'AbhayaSakhi — Reset Your Password',
     html: htmlContent,
@@ -707,7 +1252,7 @@ Verification code: ${params.otp} (expires in 10 minutes, single-use).
 Share this code with ${plainOwnerName} only if you recognize this request.
   `.trim();
 
-  return dispatchSmtpEmail({
+  return dispatchEmail({
     recipientEmail: normalizedRecipient,
     subject: 'AbhayaSakhi — Trusted Contact Email Verification Code',
     html: htmlContent,
@@ -815,7 +1360,7 @@ Open this single-use link (expires in 48 hours) to Accept or Decline:
 ${params.invitationUrl}
   `.trim();
 
-  return dispatchSmtpEmail({
+  return dispatchEmail({
     recipientEmail: normalizedRecipient,
     subject: `AbhayaSakhi — Trusted Contact Invitation from ${params.ownerName.trim()}`,
     html: htmlContent,
@@ -825,7 +1370,7 @@ ${params.invitationUrl}
 
 /**
  * Sends a real Emergency SOS alert email to an explicitly selected, verified,
- * consenting trusted contact via Gmail SMTP.
+ * consenting trusted contact via the configured email provider.
  * Location coordinates and map URL are included ONLY when permitted.
  */
 export const sendEmergencySosAlertEmail = async (params: {
@@ -926,7 +1471,7 @@ Acknowledge receipt:
 ${params.ackUrl}
   `.trim();
 
-  return dispatchSmtpEmail({
+  return dispatchEmail({
     recipientEmail: normalizedRecipient,
     subject: `URGENT: AbhayaSakhi Emergency SOS from ${params.requesterName.trim()}`,
     html: htmlContent,
@@ -984,7 +1529,7 @@ Hello ${params.recipientName.trim()},
 ${params.requesterName.trim()} marked their recent Emergency SOS event as RESOLVED (${formattedTime} IST).
   `.trim();
 
-  return dispatchSmtpEmail({
+  return dispatchEmail({
     recipientEmail: normalizedRecipient,
     subject: `AbhayaSakhi Update — ${params.requesterName.trim()} marked SOS resolved`,
     html: htmlContent,
@@ -1003,8 +1548,8 @@ export type JourneyEmailEventType =
   | 'SHARING_STOPPED';
 
 /**
- * Sends a structured Journey Guardian status notification via Gmail SMTP.
- * Never claims delivery without SMTP acceptance, and never sends on raw GPS ticks.
+ * Sends a structured Journey Guardian status notification via the configured email provider.
+ * Never claims delivery without provider acceptance, and never sends on raw GPS ticks.
  */
 export const sendJourneyStatusEmail = async (params: {
   recipientEmail: string;
@@ -1131,7 +1676,7 @@ ETA: ${etaStr} IST
 ${params.note ? `Note: ${params.note}\n` : ''}${params.liveViewUrl ? `\nAuthorized Journey View:\n${params.liveViewUrl}\n` : ''}
   `.trim();
 
-  return dispatchSmtpEmail({
+  return dispatchEmail({
     recipientEmail: normalizedRecipient,
     subject: meta.subject,
     html: htmlContent,

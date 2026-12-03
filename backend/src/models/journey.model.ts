@@ -89,12 +89,14 @@ export interface JourneyCheckInDTO {
   createdAt: string;
 }
 
+export type JourneyNotificationStatus = 'ACCEPTED' | 'DELIVERED' | 'FAILED' | 'UNKNOWN';
+
 export interface JourneyNotificationDTO {
   id: string;
   recipientId: string | null;
   eventType: string;
   recipientEmail: string;
-  status: 'DELIVERED' | 'FAILED';
+  status: JourneyNotificationStatus;
   errorMessage: string | null;
   createdAt: string;
 }
@@ -675,7 +677,7 @@ export const getJourneyDetailsForOwner = async (userId: string, journeyId: strin
       recipient_id: string | null;
       event_type: string;
       recipient_email: string;
-      status: 'DELIVERED' | 'FAILED';
+      status: JourneyNotificationStatus;
       error_message: string | null;
       created_at: Date;
     }>(
@@ -1366,9 +1368,13 @@ export const recordJourneyNotificationLog = async (params: {
   eventType: string;
   recipientEmail: string;
   success: boolean;
+  status?: JourneyNotificationStatus;
   messageId?: string;
   errorMessage?: string;
 }) => {
+  const persistedStatus: JourneyNotificationStatus =
+    params.status ?? (params.success ? 'ACCEPTED' : 'FAILED');
+
   await pool.query(
     `INSERT INTO journey_notifications (
        journey_id, recipient_id, event_type, recipient_email, status, provider_message_id, error_message
@@ -1379,12 +1385,13 @@ export const recordJourneyNotificationLog = async (params: {
       params.recipientId,
       params.eventType,
       params.recipientEmail,
-      params.success ? 'DELIVERED' : 'FAILED',
+      persistedStatus,
       params.messageId ?? null,
       params.errorMessage ?? null,
     ]
   );
-  if (params.success && params.recipientId) {
+  // last_notified_at records the most recent provider-accepted submission timestamp (not confirmed inbox delivery)
+  if ((persistedStatus === 'ACCEPTED' || persistedStatus === 'DELIVERED') && params.recipientId) {
     await pool.query(`UPDATE journey_recipients SET last_notified_at = NOW() WHERE id = $1`, [
       params.recipientId,
     ]);

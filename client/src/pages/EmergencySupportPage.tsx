@@ -26,11 +26,15 @@ import {
 import type {
   EligibleContact,
   EmergencyEvent,
-  EmergencyEventStatus,
   IneligibleContact,
-  RecipientDeliveryStatus,
   SmsProviderStatus,
 } from '../types/auth';
+import {
+  eventStatusTone,
+  formatEmailStatusLabel,
+  formatEventStatusLabel,
+  recipientStatusTone,
+} from '../utils/emergencyStatus';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { WorkspaceNav } from '../components/layout/WorkspaceNav';
 import {
@@ -41,6 +45,7 @@ import {
   EmptyState,
   Input,
   LoadingState,
+  Modal,
   Notification,
   StatusBadge,
 } from '../components/ui';
@@ -51,23 +56,6 @@ function generateIdempotencyKey(): string {
     return crypto.randomUUID();
   }
   return `sos_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function eventStatusTone(status: EmergencyEventStatus) {
-  if (status === 'RESOLVED') return 'success' as const;
-  if (status === 'CANCELLED') return 'neutral' as const;
-  if (status === 'NOTIFICATION_FAILURE') return 'emergency' as const;
-  if (status === 'NOTIFICATIONS_PARTIALLY_DELIVERED') return 'warning' as const;
-  if (status === 'NOTIFICATIONS_DELIVERED') return 'primary' as const;
-  return 'emergency' as const;
-}
-
-function recipientStatusTone(status: RecipientDeliveryStatus) {
-  if (status === 'ACKNOWLEDGED') return 'success' as const;
-  if (status === 'DELIVERED') return 'primary' as const;
-  if (status === 'FAILED') return 'emergency' as const;
-  if (status === 'SENDING' || status === 'QUEUED') return 'warning' as const;
-  return 'neutral' as const;
 }
 
 const COUNTDOWN_SECONDS = 5;
@@ -105,6 +93,12 @@ export const EmergencySupportPage: React.FC = () => {
   const [isResolving, setIsResolving] = useState(false);
   const [notifyOnResolve, setNotifyOnResolve] = useState(true);
   const [retryingRecipientId, setRetryingRecipientId] = useState<string | null>(null);
+  const [unknownRetryTarget, setUnknownRetryTarget] = useState<{
+    eventId: string;
+    recipientId: string;
+    contactName: string;
+    email: string;
+  } | null>(null);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -329,17 +323,21 @@ export const EmergencySupportPage: React.FC = () => {
   const handleRetryRecipient = async (
     eventId: string,
     recipientId: string,
-    channel: 'ALL_FAILED' | 'EMAIL' | 'SMS' = 'ALL_FAILED'
+    channel: 'ALL_FAILED' | 'EMAIL' | 'SMS' = 'ALL_FAILED',
+    confirmDuplicateRisk = false
   ) => {
     if (retryingRecipientId) return;
     setRetryingRecipientId(`${recipientId}:${channel}`);
     setErrorMessage(null);
-    const res = await retryEmergencyRecipientApi(eventId, recipientId, channel);
+    const res = await retryEmergencyRecipientApi(eventId, recipientId, channel, confirmDuplicateRisk);
     setRetryingRecipientId(null);
 
     if (res.success) {
+      setUnknownRetryTarget(null);
       if (res.data) setActiveEvent(res.data);
-      setSuccessMessage(res.message || 'Retry notification delivered without duplicating succeeded channels.');
+      setSuccessMessage(
+        res.message || 'Retry notification accepted cleanly without duplicating previously accepted channels.'
+      );
       const histRes = await getEmergencyEventsApi();
       if (histRes.success) setHistory(histRes.data);
     } else {
@@ -363,7 +361,7 @@ export const EmergencySupportPage: React.FC = () => {
       setSosNote('');
       const extra =
         notifyOnResolve && res.data.resolvedUpdateSentCount > 0
-          ? ` Sent safety resolution update to ${res.data.resolvedUpdateSentCount} delivered contact(s).`
+          ? ` Submitted safety resolution update to ${res.data.resolvedUpdateSentCount} alerted contact(s).`
           : '';
       setSuccessMessage(`Emergency event marked resolved.${extra}`);
       const histRes = await getEmergencyEventsApi();
@@ -404,7 +402,7 @@ export const EmergencySupportPage: React.FC = () => {
             </StatusBadge>
           </div>
           <p className="text-xs sm:text-sm text-[#697575]">
-            Choose exact verified, consenting contacts to notify via Gmail SMTP, optionally share coordinates, or use the manual 112 dialer.
+            Choose exact verified, consenting contacts to notify via email, optionally share coordinates, or use the manual 112 dialer.
           </p>
         </div>
 
@@ -433,8 +431,8 @@ export const EmergencySupportPage: React.FC = () => {
         title="Notification Channels & 112 Disclosure"
         message={
           smsStatus?.configured
-            ? `Email (Gmail SMTP) and real SMS (${smsStatus.provider.toUpperCase()}) are active for verified, consenting contacts. Browsers cannot automatically place 112 calls—dialing 112 requires your explicit tap.`
-            : `Selected verified contacts receive real emails with acknowledgement links via Gmail SMTP. ${
+            ? `Email notifications and real SMS (${smsStatus.provider.toUpperCase()}) are active for verified, consenting contacts. Browsers cannot automatically place 112 calls—dialing 112 requires your explicit tap.`
+            : `Selected verified contacts receive alert emails with acknowledgement links via the configured email provider. ${
                 smsStatus?.reason || 'SMS alerts require provider credentials in backend/.env.'
               } Browsers cannot automatically dispatch police to 112—dialing 112 requires your explicit tap.`
         }
@@ -514,7 +512,7 @@ export const EmergencySupportPage: React.FC = () => {
                     <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#E65D5D] animate-pulse" />
                     <CardTitle>Active Emergency Event</CardTitle>
                     <StatusBadge tone={eventStatusTone(activeEvent.status)} size="sm">
-                      {activeEvent.status}
+                      {formatEventStatusLabel(activeEvent.status)}
                     </StatusBadge>
                   </div>
                   <p className="text-xs text-[#697575]">
@@ -532,6 +530,14 @@ export const EmergencySupportPage: React.FC = () => {
                   <span>Refresh Status</span>
                 </Button>
               </CardHeader>
+
+              {activeEvent.status === 'NOTIFICATIONS_UNKNOWN' && (
+                <Notification
+                  tone="warning"
+                  title="Email Provider Outcome Unconfirmed"
+                  message="Provider confirmation timed out or returned an ambiguous response. Contacts may already have received the alert—verify with them or use Retry Email (May Duplicate) if needed."
+                />
+              )}
 
               {/* Location & Optional 112 Box */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -594,7 +600,7 @@ export const EmergencySupportPage: React.FC = () => {
                               {rec.relationship ? ` (${rec.relationship})` : ''}
                             </span>
                             <StatusBadge tone={recipientStatusTone(rec.deliveryStatus)} size="sm">
-                              Email: {rec.deliveryStatus}
+                              Email: {formatEmailStatusLabel(rec.deliveryStatus)}
                             </StatusBadge>
                             <StatusBadge
                               tone={
@@ -635,7 +641,7 @@ export const EmergencySupportPage: React.FC = () => {
                             {rec.email}
                             {rec.phoneNumber ? ` • ${rec.phoneNumber}` : ''}
                             {rec.deliveredAt
-                              ? ` • Email Delivered ${formatIndianDateTime(rec.deliveredAt)}`
+                              ? ` • Email Confirmed ${formatIndianDateTime(rec.deliveredAt)}`
                               : ''}
                             {rec.smsDeliveredAt
                               ? ` • SMS Delivered ${formatIndianDateTime(rec.smsDeliveredAt)}`
@@ -671,6 +677,24 @@ export const EmergencySupportPage: React.FC = () => {
                               onClick={() => void handleRetryRecipient(activeEvent.id, rec.id, 'EMAIL')}
                             >
                               Retry Email
+                            </Button>
+                          )}
+                          {rec.deliveryStatus === 'UNKNOWN' && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              isLoading={retryingRecipientId === `${rec.id}:EMAIL`}
+                              loadingText="Retrying..."
+                              onClick={() =>
+                                setUnknownRetryTarget({
+                                  eventId: activeEvent.id,
+                                  recipientId: rec.id,
+                                  contactName: rec.contactName,
+                                  email: rec.email,
+                                })
+                              }
+                            >
+                              Retry Email (May Duplicate)
                             </Button>
                           )}
                           {(rec.smsDeliveryStatus === 'FAILED' || rec.smsDeliveryStatus === 'UNKNOWN') && (
@@ -996,7 +1020,7 @@ export const EmergencySupportPage: React.FC = () => {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
                         <StatusBadge tone={eventStatusTone(ev.status)} size="sm">
-                          {ev.status}
+                          {formatEventStatusLabel(ev.status)}
                         </StatusBadge>
                         {ev.wantsOfficial112 && (
                           <StatusBadge tone="neutral" size="sm">
@@ -1024,7 +1048,7 @@ export const EmergencySupportPage: React.FC = () => {
                           >
                             <span className="font-medium text-[#202B2B]">{r.contactName}:</span>
                             <StatusBadge tone={recipientStatusTone(r.deliveryStatus)} size="sm">
-                              {r.deliveryStatus}
+                              {formatEmailStatusLabel(r.deliveryStatus)}
                             </StatusBadge>
                           </span>
                         ))}
@@ -1037,6 +1061,46 @@ export const EmergencySupportPage: React.FC = () => {
           </Card>
         </>
       )}
+
+      <Modal
+        isOpen={Boolean(unknownRetryTarget)}
+        onClose={() => setUnknownRetryTarget(null)}
+        title="Confirm Email Retry (Potential Duplicate)"
+        subtitle={unknownRetryTarget ? `${unknownRetryTarget.contactName} (${unknownRetryTarget.email})` : ''}
+      >
+        <div className="space-y-4">
+          <Notification
+            tone="warning"
+            title="Previous email outcome is unconfirmed (UNKNOWN)"
+            message="The earlier email submission timed out or returned an ambiguous provider response, so it may have already reached this contact. Retrying could deliver a duplicate Emergency SOS email."
+          />
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setUnknownRetryTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="emergency"
+              size="sm"
+              isLoading={Boolean(
+                unknownRetryTarget && retryingRecipientId === `${unknownRetryTarget.recipientId}:EMAIL`
+              )}
+              loadingText="Retrying..."
+              onClick={() => {
+                if (unknownRetryTarget) {
+                  void handleRetryRecipient(
+                    unknownRetryTarget.eventId,
+                    unknownRetryTarget.recipientId,
+                    'EMAIL',
+                    true
+                  );
+                }
+              }}
+            >
+              Confirm &amp; Retry Email
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

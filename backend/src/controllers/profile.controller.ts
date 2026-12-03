@@ -1,6 +1,4 @@
 import { Request, Response, NextFunction } from 'express';
-import fs from 'fs';
-import path from 'path';
 import { z } from 'zod';
 import {
   findUserById,
@@ -9,6 +7,12 @@ import {
   updateUserProfile,
   toSafeUser,
 } from '../models/user.model';
+import {
+  buildAvatarEtag,
+  deleteUserAvatar,
+  getUserAvatarByUserId,
+  saveUserAvatar,
+} from '../models/avatar.model';
 import {
   createPhoneOtpChallenge,
   deletePhoneOtpById,
@@ -21,7 +25,7 @@ import {
   validatePhoneE164,
 } from '../services/sms.service';
 import { recordUserActivity } from '../models/workspace.model';
-import { AVATARS_UPLOAD_DIR } from '../middlewares/upload.middleware';
+import { detectImageMimeFromBuffer } from '../middlewares/upload.middleware';
 
 const logProfileActivitySafe = async (
   userId: string,
@@ -155,6 +159,82 @@ export const updateProfile = async (
 };
 
 // -----------------------------------------------------------------
+// GET /api/profile/avatars/:userId
+// -----------------------------------------------------------------
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const matchesIfNoneMatch = (headerValue: string | string[] | undefined, etag: string): boolean => {
+  if (!headerValue) return false;
+  const raw = Array.isArray(headerValue) ? headerValue.join(',') : headerValue;
+  return raw
+    .split(',')
+    .map((part) => part.trim())
+    .some((candidate) => candidate === '*' || candidate === etag || candidate === `W/${etag}`);
+};
+
+export const getUserAvatar = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const requesterId = (req as any).userId as string;
+    const targetUserId = req.params.userId;
+
+    if (!UUID_REGEX.test(targetUserId)) {
+      res.status(400).json({
+        status: 'error',
+        error: 'Invalid user ID format.',
+      });
+      return;
+    }
+
+    if (targetUserId !== requesterId) {
+      const requester = await findUserById(requesterId);
+      if (!requester || requester.role !== 'ADMIN') {
+        res.status(403).json({
+          status: 'error',
+          error: 'You are not authorized to access this profile avatar.',
+        });
+        return;
+      }
+    }
+
+    const avatar = await getUserAvatarByUserId(targetUserId);
+    if (!avatar) {
+      res.status(404).json({
+        status: 'error',
+        error: 'Profile avatar not found.',
+      });
+      return;
+    }
+
+    const etag = buildAvatarEtag(avatar.user_id, avatar.updated_at, avatar.size_bytes);
+    const hasVersionToken = typeof req.query.v === 'string' && req.query.v.trim().length > 0;
+    const cacheControl = hasVersionToken
+      ? 'private, max-age=31536000, immutable'
+      : 'private, max-age=300, must-revalidate';
+
+    res.setHeader('ETag', etag);
+    res.setHeader('Last-Modified', new Date(avatar.updated_at).toUTCString());
+    res.setHeader('Cache-Control', cacheControl);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    if (matchesIfNoneMatch(req.headers['if-none-match'], etag)) {
+      res.status(304).end();
+      return;
+    }
+
+    res.setHeader('Content-Type', avatar.mime_type);
+    res.setHeader('Content-Length', String(avatar.data.length));
+    res.status(200).send(avatar.data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// -----------------------------------------------------------------
 // POST /api/profile/me/photo
 // -----------------------------------------------------------------
 
@@ -166,7 +246,7 @@ export const uploadPhoto = async (
   try {
     const userId = (req as any).userId as string;
 
-    if (!req.file) {
+    if (!req.file || !req.file.buffer) {
       res.status(400).json({
         status: 'error',
         error: 'No image file uploaded. Please upload a JPEG, PNG, or WebP image.',
@@ -174,8 +254,24 @@ export const uploadPhoto = async (
       return;
     }
 
-    const user = await findUserById(userId);
-    if (!user) {
+    const mimeType =
+      ((req as any).validatedAvatarMime as string | undefined) ||
+      detectImageMimeFromBuffer(req.file.buffer);
+    if (!mimeType) {
+      res.status(400).json({
+        status: 'error',
+        error: 'Invalid file content. The uploaded file does not match genuine JPEG, PNG, or WebP image data.',
+      });
+      return;
+    }
+
+    const saved = await saveUserAvatar({
+      userId,
+      mimeType,
+      data: req.file.buffer,
+    });
+
+    if (!saved) {
       res.status(404).json({
         status: 'error',
         error: 'User profile not found.',
@@ -183,36 +279,12 @@ export const uploadPhoto = async (
       return;
     }
 
-    // Clean up previous uploaded avatar file if one existed
-    if (user.profile_photo_url && user.profile_photo_url.startsWith('/uploads/avatars/')) {
-      const prevFilename = path.basename(user.profile_photo_url);
-      const prevFilePath = path.join(AVATARS_UPLOAD_DIR, prevFilename);
-      if (fs.existsSync(prevFilePath)) {
-        try {
-          fs.unlinkSync(prevFilePath);
-        } catch {
-          // Non-blocking cleanup failure
-        }
-      }
-    }
-
-    const photoUrl = `/uploads/avatars/${req.file.filename}`;
-    const updatedUser = await updateUserProfile(userId, { profilePhotoUrl: photoUrl });
-
-    if (!updatedUser) {
-      res.status(404).json({
-        status: 'error',
-        error: 'Failed to update profile avatar.',
-      });
-      return;
-    }
-
-    await logProfileActivitySafe(userId, 'Profile photo uploaded', 'Avatar image updated');
+    await logProfileActivitySafe(userId, 'Profile photo uploaded', 'Avatar image stored in database');
 
     res.status(200).json({
       status: 'ok',
       message: 'Profile photo uploaded successfully.',
-      user: toSafeUser(updatedUser),
+      user: toSafeUser(saved.user),
     });
   } catch (err) {
     next(err);
@@ -230,9 +302,9 @@ export const deletePhoto = async (
 ): Promise<void> => {
   try {
     const userId = (req as any).userId as string;
-    const user = await findUserById(userId);
+    const updatedUser = await deleteUserAvatar(userId);
 
-    if (!user) {
+    if (!updatedUser) {
       res.status(404).json({
         status: 'error',
         error: 'User profile not found.',
@@ -240,26 +312,12 @@ export const deletePhoto = async (
       return;
     }
 
-    if (user.profile_photo_url && user.profile_photo_url.startsWith('/uploads/avatars/')) {
-      const filename = path.basename(user.profile_photo_url);
-      const filePath = path.join(AVATARS_UPLOAD_DIR, filename);
-      if (fs.existsSync(filePath)) {
-        try {
-          fs.unlinkSync(filePath);
-        } catch {
-          // Ignore removal error
-        }
-      }
-    }
-
-    const updatedUser = await updateUserProfile(userId, { profilePhotoUrl: null });
-
     await logProfileActivitySafe(userId, 'Profile photo removed', 'Avatar cleared');
 
     res.status(200).json({
       status: 'ok',
       message: 'Profile photo removed.',
-      user: updatedUser ? toSafeUser(updatedUser) : null,
+      user: toSafeUser(updatedUser),
     });
   } catch (err) {
     next(err);

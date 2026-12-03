@@ -11,8 +11,11 @@ export type EmergencyEventStatus =
   | 'CANCELLED'
   | 'ACTIVE'
   | 'NOTIFICATIONS_QUEUED'
+  | 'NOTIFICATIONS_ACCEPTED'
+  | 'NOTIFICATIONS_PARTIALLY_ACCEPTED'
   | 'NOTIFICATIONS_PARTIALLY_DELIVERED'
   | 'NOTIFICATIONS_DELIVERED'
+  | 'NOTIFICATIONS_UNKNOWN'
   | 'NOTIFICATION_FAILURE'
   | 'RESOLVED';
 
@@ -20,8 +23,10 @@ export type RecipientDeliveryStatus =
   | 'PENDING'
   | 'QUEUED'
   | 'SENDING'
+  | 'ACCEPTED'
   | 'DELIVERED'
   | 'FAILED'
+  | 'UNKNOWN'
   | 'ACKNOWLEDGED';
 
 export type SmsDeliveryStatus =
@@ -91,9 +96,11 @@ export interface EmergencyEventDTO {
   recipients?: EmergencyRecipientDTO[];
   recipientSummary?: {
     total: number;
+    accepted: number;
     delivered: number;
     acknowledged: number;
     failed: number;
+    unknown: number;
     pending: number;
   };
 }
@@ -784,7 +791,10 @@ export const resolveEmergencyEvent = async (
       `SELECT ${RECIPIENT_COLUMNS}
        FROM emergency_event_recipients
        WHERE event_id = $1
-         AND (delivery_status IN ('DELIVERED', 'ACKNOWLEDGED') OR sms_delivery_status = 'DELIVERED')`,
+         AND (
+           delivery_status IN ('ACCEPTED', 'DELIVERED', 'ACKNOWLEDGED')
+           OR sms_delivery_status IN ('ACCEPTED', 'SENT', 'DELIVERED')
+         )`,
       [eventId]
     );
 
@@ -859,7 +869,8 @@ export const claimRecipientForRetry = async (
   userId: string,
   eventId: string,
   recipientId: string,
-  channelFilter: 'ALL_FAILED' | 'EMAIL' | 'SMS' = 'ALL_FAILED'
+  channelFilter: 'ALL_FAILED' | 'EMAIL' | 'SMS' = 'ALL_FAILED',
+  options?: { confirmDuplicateRisk?: boolean }
 ): Promise<
   | {
       success: true;
@@ -868,7 +879,12 @@ export const claimRecipientForRetry = async (
       retryEmail: boolean;
       retrySms: boolean;
     }
-  | { success: false; code: 'NOT_FOUND' | 'CONFLICT'; error: string }
+  | {
+      success: false;
+      code: 'NOT_FOUND' | 'CONFLICT';
+      errorCode?: 'UNKNOWN_RETRY_CONFIRMATION_REQUIRED' | 'ALREADY_ACCEPTED';
+      error: string;
+    }
 > => {
   const client = await pool.connect();
   try {
@@ -896,9 +912,12 @@ export const claimRecipientForRetry = async (
     }
 
     const row = recCheck.rows[0];
+    const wantsEmailRetry = channelFilter === 'ALL_FAILED' || channelFilter === 'EMAIL';
+    const confirmDuplicateRisk = Boolean(options?.confirmDuplicateRisk);
+    const emailIsUnknown = row.delivery_status === 'UNKNOWN';
     const retryEmail =
-      (channelFilter === 'ALL_FAILED' || channelFilter === 'EMAIL') &&
-      row.delivery_status === 'FAILED';
+      wantsEmailRetry &&
+      (row.delivery_status === 'FAILED' || (emailIsUnknown && confirmDuplicateRisk));
     const retrySms =
       (channelFilter === 'ALL_FAILED' || channelFilter === 'SMS') &&
       row.sms_eligible &&
@@ -906,10 +925,20 @@ export const claimRecipientForRetry = async (
 
     if (!retryEmail && !retrySms) {
       await client.query('ROLLBACK');
+      if (wantsEmailRetry && emailIsUnknown && !confirmDuplicateRisk) {
+        return {
+          success: false,
+          code: 'CONFLICT',
+          errorCode: 'UNKNOWN_RETRY_CONFIRMATION_REQUIRED',
+          error:
+            'The previous email attempt timed out or returned an ambiguous provider response and may have already reached the recipient. Confirm duplicate risk before retrying.',
+        };
+      }
       return {
         success: false,
         code: 'CONFLICT',
-        error: `Retry unavailable without duplicating delivered channels (Email: ${row.delivery_status}, SMS: ${row.sms_delivery_status}).`,
+        errorCode: 'ALREADY_ACCEPTED',
+        error: `Retry unavailable without duplicating accepted or delivered channels (Email: ${row.delivery_status}, SMS: ${row.sms_delivery_status}).`,
       };
     }
 
@@ -945,10 +974,98 @@ export const claimRecipientForRetry = async (
   }
 };
 
+export interface EmergencyRollupRecipientInput {
+  delivery_status: RecipientDeliveryStatus;
+  sms_eligible: boolean;
+  sms_delivery_status: SmsDeliveryStatus;
+}
+
+/**
+ * Computes the parent emergency event status across independent Email and SMS channels.
+ * Provider acceptance (ACCEPTED) never rolls up as confirmed delivery (NOTIFICATIONS_DELIVERED).
+ */
+export const computeEmergencyEventRollupStatus = (
+  rows: EmergencyRollupRecipientInput[]
+): EmergencyEventStatus => {
+  if (rows.length === 0) {
+    return 'NOTIFICATIONS_QUEUED';
+  }
+
+  type ChannelOutcome =
+    | 'IN_FLIGHT'
+    | 'CONFIRMED_DELIVERED'
+    | 'PROVIDER_ACCEPTED'
+    | 'UNKNOWN'
+    | 'FAILED';
+  const outcomes: ChannelOutcome[] = [];
+
+  for (const r of rows) {
+    if (['QUEUED', 'SENDING', 'PENDING'].includes(r.delivery_status)) {
+      outcomes.push('IN_FLIGHT');
+    } else if (r.delivery_status === 'DELIVERED' || r.delivery_status === 'ACKNOWLEDGED') {
+      outcomes.push('CONFIRMED_DELIVERED');
+    } else if (r.delivery_status === 'ACCEPTED') {
+      outcomes.push('PROVIDER_ACCEPTED');
+    } else if (r.delivery_status === 'UNKNOWN') {
+      outcomes.push('UNKNOWN');
+    } else {
+      outcomes.push('FAILED');
+    }
+
+    if (
+      r.sms_eligible &&
+      r.sms_delivery_status !== 'NOT_APPLICABLE' &&
+      r.sms_delivery_status !== 'UNCONFIGURED'
+    ) {
+      if (['QUEUED', 'SENDING', 'PENDING'].includes(r.sms_delivery_status)) {
+        outcomes.push('IN_FLIGHT');
+      } else if (r.sms_delivery_status === 'DELIVERED') {
+        outcomes.push('CONFIRMED_DELIVERED');
+      } else if (['ACCEPTED', 'SENT'].includes(r.sms_delivery_status)) {
+        outcomes.push('PROVIDER_ACCEPTED');
+      } else if (r.sms_delivery_status === 'UNKNOWN') {
+        outcomes.push('UNKNOWN');
+      } else {
+        outcomes.push('FAILED');
+      }
+    }
+  }
+
+  if (outcomes.some((o) => o === 'IN_FLIGHT')) {
+    return 'NOTIFICATIONS_QUEUED';
+  }
+
+  const confirmedCount = outcomes.filter((o) => o === 'CONFIRMED_DELIVERED').length;
+  const acceptedCount = outcomes.filter((o) => o === 'PROVIDER_ACCEPTED').length;
+  const unknownCount = outcomes.filter((o) => o === 'UNKNOWN').length;
+  const failedCount = outcomes.filter((o) => o === 'FAILED').length;
+
+  if (confirmedCount === outcomes.length) {
+    return 'NOTIFICATIONS_DELIVERED';
+  }
+  if (confirmedCount + acceptedCount === outcomes.length) {
+    return 'NOTIFICATIONS_ACCEPTED';
+  }
+  if (confirmedCount + acceptedCount > 0) {
+    if (confirmedCount > 0 && acceptedCount === 0) {
+      return 'NOTIFICATIONS_PARTIALLY_DELIVERED';
+    }
+    return 'NOTIFICATIONS_PARTIALLY_ACCEPTED';
+  }
+  if (unknownCount > 0) {
+    return 'NOTIFICATIONS_UNKNOWN';
+  }
+  if (failedCount === outcomes.length) {
+    return 'NOTIFICATION_FAILURE';
+  }
+  return 'NOTIFICATION_FAILURE';
+};
+
 export const saveRecipientDeliveryOutcome = async (params: {
   recipientId: string;
   eventId: string;
   channel?: 'EMAIL' | 'SMS';
+  emailProvider?: 'smtp' | 'brevo';
   attemptNumber: number;
   success: boolean;
   deliveryState?: 'ACCEPTED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'UNKNOWN' | 'UNCONFIGURED';
@@ -970,7 +1087,9 @@ export const saveRecipientDeliveryOutcome = async (params: {
           ? 'UNAVAILABLE'
           : params.deliveryState
         : params.success
-          ? 'DELIVERED'
+          ? channel === 'EMAIL'
+            ? 'ACCEPTED'
+            : 'DELIVERED'
           : 'FAILED';
 
     await client.query(
@@ -1001,25 +1120,43 @@ export const saveRecipientDeliveryOutcome = async (params: {
 
     if (channel === 'EMAIL') {
       if (params.success) {
+        // Persist ACCEPTED when provider accepts; reserve DELIVERED & delivered_at strictly for verified confirmation
+        const nextEmailStatus = resolvedState === 'DELIVERED' ? 'DELIVERED' : 'ACCEPTED';
+        const setEmailDeliveredAt =
+          nextEmailStatus === 'DELIVERED' && params.emailProvider !== 'brevo';
         await client.query(
           `UPDATE emergency_event_recipients
-           SET delivery_status = CASE WHEN delivery_status = 'ACKNOWLEDGED' THEN 'ACKNOWLEDGED' ELSE 'DELIVERED' END,
-               delivered_at = COALESCE(delivered_at, NOW()),
+           SET delivery_status = CASE WHEN delivery_status = 'ACKNOWLEDGED' THEN 'ACKNOWLEDGED' ELSE $4::varchar END,
+               delivered_at = CASE WHEN $5::boolean THEN COALESCE(delivered_at, NOW()) ELSE delivered_at END,
                last_error = NULL,
                ack_token_hash = COALESCE(ack_token_hash, $1),
                ack_token_expires_at = COALESCE(ack_token_expires_at, $2),
                updated_at = NOW()
            WHERE id = $3`,
-          [params.ackTokenHash ?? null, params.ackTokenExpiresAt ?? null, params.recipientId]
+          [
+            params.ackTokenHash ?? null,
+            params.ackTokenExpiresAt ?? null,
+            params.recipientId,
+            nextEmailStatus,
+            setEmailDeliveredAt,
+          ]
         );
       } else {
+        const nextFailureStatus = resolvedState === 'UNKNOWN' ? 'UNKNOWN' : 'FAILED';
         await client.query(
           `UPDATE emergency_event_recipients
-           SET delivery_status = 'FAILED',
+           SET delivery_status = $3::varchar,
                last_error = $1,
                updated_at = NOW()
            WHERE id = $2`,
-          [params.errorMessage || 'Email delivery failed.', params.recipientId]
+          [
+            params.errorMessage ||
+              (nextFailureStatus === 'UNKNOWN'
+                ? 'Email outcome is unconfirmed due to provider timeout or ambiguous response.'
+                : 'Email delivery failed.'),
+            params.recipientId,
+            nextFailureStatus,
+          ]
         );
       }
     } else {
@@ -1059,11 +1196,7 @@ export const saveRecipientDeliveryOutcome = async (params: {
     }
 
     // Recompute aggregate parent status across all enabled channels (Email + active/failed SMS)
-    const allRecs = await client.query<{
-      delivery_status: RecipientDeliveryStatus;
-      sms_eligible: boolean;
-      sms_delivery_status: SmsDeliveryStatus;
-    }>(
+    const allRecs = await client.query<EmergencyRollupRecipientInput>(
       `SELECT delivery_status, sms_eligible, sms_delivery_status
        FROM emergency_event_recipients
        WHERE event_id = $1`,
@@ -1071,45 +1204,7 @@ export const saveRecipientDeliveryOutcome = async (params: {
     );
 
     if (allRecs.rows.length > 0) {
-      const outcomes: ('IN_FLIGHT' | 'DELIVERED' | 'FAILED')[] = [];
-      for (const r of allRecs.rows) {
-        if (['QUEUED', 'SENDING', 'PENDING'].includes(r.delivery_status)) {
-          outcomes.push('IN_FLIGHT');
-        } else if (r.delivery_status === 'DELIVERED' || r.delivery_status === 'ACKNOWLEDGED') {
-          outcomes.push('DELIVERED');
-        } else {
-          outcomes.push('FAILED');
-        }
-
-        if (
-          r.sms_eligible &&
-          r.sms_delivery_status !== 'NOT_APPLICABLE' &&
-          r.sms_delivery_status !== 'UNCONFIGURED'
-        ) {
-          if (['QUEUED', 'SENDING', 'PENDING'].includes(r.sms_delivery_status)) {
-            outcomes.push('IN_FLIGHT');
-          } else if (['DELIVERED', 'ACCEPTED', 'SENT'].includes(r.sms_delivery_status)) {
-            outcomes.push('DELIVERED');
-          } else {
-            outcomes.push('FAILED');
-          }
-        }
-      }
-
-      const stillInFlight = outcomes.some((o) => o === 'IN_FLIGHT');
-      const deliveredCount = outcomes.filter((o) => o === 'DELIVERED').length;
-      const failedCount = outcomes.filter((o) => o === 'FAILED').length;
-
-      let nextEventStatus: EmergencyEventStatus = 'NOTIFICATIONS_QUEUED';
-      if (!stillInFlight) {
-        if (deliveredCount === outcomes.length && outcomes.length > 0) {
-          nextEventStatus = 'NOTIFICATIONS_DELIVERED';
-        } else if (failedCount === outcomes.length && outcomes.length > 0) {
-          nextEventStatus = 'NOTIFICATION_FAILURE';
-        } else if (deliveredCount > 0 && failedCount > 0) {
-          nextEventStatus = 'NOTIFICATIONS_PARTIALLY_DELIVERED';
-        }
-      }
+      const nextEventStatus = computeEmergencyEventRollupStatus(allRecs.rows);
 
       await client.query(
         `UPDATE emergency_events
@@ -1171,9 +1266,11 @@ export const getEmergencyEventsByUser = async (
     dto.recipients = recs;
     dto.recipientSummary = {
       total: recs.length,
+      accepted: recs.filter((r) => r.deliveryStatus === 'ACCEPTED').length,
       delivered: recs.filter((r) => r.deliveryStatus === 'DELIVERED' || r.deliveryStatus === 'ACKNOWLEDGED').length,
       acknowledged: recs.filter((r) => r.deliveryStatus === 'ACKNOWLEDGED').length,
       failed: recs.filter((r) => r.deliveryStatus === 'FAILED').length,
+      unknown: recs.filter((r) => r.deliveryStatus === 'UNKNOWN').length,
       pending: recs.filter((r) => ['PENDING', 'QUEUED', 'SENDING'].includes(r.deliveryStatus)).length,
     };
     return dto;
@@ -1421,26 +1518,18 @@ export const updateSmsDeliveryStatusFromWebhook = async (params: {
 
     const row = res.rows[0];
     if (params.status === 'FAILED') {
-      const allRecs = await client.query<{
-        delivery_status: RecipientDeliveryStatus;
-        sms_eligible: boolean;
-        sms_delivery_status: SmsDeliveryStatus;
-      }>(
+      const allRecs = await client.query<EmergencyRollupRecipientInput>(
         `SELECT delivery_status, sms_eligible, sms_delivery_status
          FROM emergency_event_recipients
          WHERE event_id = $1`,
         [row.event_id]
       );
-      const hasSuccess = allRecs.rows.some(
-        (r) =>
-          ['DELIVERED', 'ACKNOWLEDGED'].includes(r.delivery_status) ||
-          (r.sms_eligible && ['DELIVERED', 'ACCEPTED', 'SENT'].includes(r.sms_delivery_status))
-      );
+      const nextEventStatus = computeEmergencyEventRollupStatus(allRecs.rows);
       await client.query(
         `UPDATE emergency_events
          SET status = $1, updated_at = NOW()
          WHERE id = $2 AND status NOT IN ('RESOLVED', 'CANCELLED')`,
-        [hasSuccess ? 'NOTIFICATIONS_PARTIALLY_DELIVERED' : 'NOTIFICATION_FAILURE', row.event_id]
+        [nextEventStatus, row.event_id]
       );
     }
 

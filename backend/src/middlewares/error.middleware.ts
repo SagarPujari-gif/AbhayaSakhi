@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
+import { sanitizeDbErrorMessage } from '../config/database';
 import { env } from '../config/env';
 
 /**
@@ -37,18 +38,18 @@ export const errorHandler = (
   }
 
   // General server errors
-  const statusCode = typeof err.statusCode === 'number' ? err.statusCode : 500;
-  const rawMessage = err.message || 'Internal Server Error';
+  const statusCode = typeof err?.statusCode === 'number' ? err.statusCode : 500;
+  const sanitizedMessage = sanitizeDbErrorMessage(err) || 'Internal Server Error';
   const safeMessage =
     statusCode >= 500 && env.NODE_ENV !== 'development'
       ? 'An unexpected internal error occurred. Please try again later.'
-      : rawMessage;
+      : sanitizedMessage;
 
-  console.error(`💥 [Error] ${err.name || 'ServerError'}:`, rawMessage);
+  console.error(`💥 [Error] ${err?.name || 'ServerError'}:`, sanitizedMessage);
 
   res.status(statusCode).json({
     status: 'error',
     error: safeMessage,
-    ...(env.NODE_ENV === 'development' && { stack: err.stack }),
+    ...(env.NODE_ENV === 'development' && err?.stack ? { stack: err.stack } : {}),
   });
 };

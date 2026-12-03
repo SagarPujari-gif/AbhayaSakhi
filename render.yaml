@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: abhayasakhi
+    runtime: node
+    plan: free
+    # Recommended region: Virginia or Ohio (US East) for lowest latency to Neon us-east-1
+    healthCheckPath: /api/health
+    buildCommand: npm run build:render
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false # Set to Neon POOLED (-pooler) connection string for abhayasakhi
+      - key: APP_BASE_URL
+        sync: false # Set to https://<your-render-service>.onrender.com
+      - key: CORS_ORIGIN
+        sync: false # Set to https://<your-render-service>.onrender.com (comma-separated if multiple)
+      - key: JWT_SECRET
+        sync: false # Minimum 32 random characters
+      - key: OTP_SECRET
+        sync: false # Minimum 32 random characters
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: BREVO_API_KEY
+        sync: false # Brevo v3 HTTPS transactional API key
+      - key: BREVO_SENDER_EMAIL
+        sync: false # Verified Brevo sender email address
+      - key: BREVO_SENDER_NAME
+        value: AbhayaSakhi
+      - key: SMS_PROVIDER
+        value: none # Keep 'none' unless MSG91 / Twilio credentials are configured
+      - key: RATE_LIMIT_WINDOW_MS
+        value: "900000"
+      - key: RATE_LIMIT_MAX_REQUESTS
+        value: "10"
+      - key: OTP_EXPIRY_SECONDS
+        value: "600"
+      - key: OTP_RESEND_COOLDOWN_SECONDS
+        value: "60"
+      - key: OTP_LOCKOUT_SECONDS
+        value: "120"

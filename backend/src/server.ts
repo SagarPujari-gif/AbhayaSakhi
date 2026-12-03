@@ -1,9 +1,47 @@
 import http from 'http';
 import app from './app';
 import { env } from './config/env';
-import { testDbConnection, pool } from './config/database';
+import {
+  testDbConnection,
+  pool,
+  DbConnectionTestResult,
+  sanitizeDbErrorMessage,
+} from './config/database';
 import { initializeSocketServer } from './services/socket.service';
 import { startJourneyMonitor, stopJourneyMonitor } from './services/journeyMonitor.service';
+
+export const initializeDatabaseAndJourneyMonitor = async (deps?: {
+  probeDb?: () => Promise<DbConnectionTestResult>;
+  beginMonitor?: () => boolean;
+}): Promise<DbConnectionTestResult> => {
+  const probeDb = deps?.probeDb ?? testDbConnection;
+  const beginMonitor = deps?.beginMonitor ?? startJourneyMonitor;
+
+  console.log('🔍 Testing PostgreSQL connection...');
+  let dbTest: DbConnectionTestResult;
+  try {
+    dbTest = await probeDb();
+  } catch {
+    dbTest = {
+      ok: false,
+      message: 'Unexpected PostgreSQL startup check failure',
+    };
+  }
+
+  if (dbTest.ok) {
+    console.log(`✅ PostgreSQL connected successfully to [${dbTest.database}] (${dbTest.latencyMs}ms)`);
+  } else {
+    console.warn(`⚠️  PostgreSQL connection warning: ${dbTest.message}`);
+    console.warn(
+      '👉 The server is running while PostgreSQL is unavailable or waking up; the journey monitor remains active and will retry on scheduled sweeps.'
+    );
+  }
+
+  // Always start journey monitor so transient initial DB failures (or Neon cold starts)
+  // never permanently disable missed-ETA monitoring for this server process.
+  beginMonitor();
+  return dbTest;
+};
 
 const startServer = async () => {
   const httpServer = http.createServer(app);
@@ -20,32 +58,44 @@ const startServer = async () => {
     console.log(`==========================================\n`);
   });
 
-  console.log('🔍 Testing PostgreSQL connection...');
-  const dbTest = await testDbConnection();
-  if (dbTest.ok) {
-    console.log(`✅ PostgreSQL connected successfully to [${dbTest.database}] (${dbTest.latencyMs}ms)`);
-    startJourneyMonitor();
-  } else {
-    console.warn(`⚠️  PostgreSQL connection warning: ${dbTest.message}`);
-    console.warn(`👉 The server is running, but database features require valid credentials in backend/.env`);
-  }
+  await initializeDatabaseAndJourneyMonitor();
 
+  let isShuttingDown = false;
   const shutdown = async (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
     console.log(`\n🛑 Received ${signal}. Shutting down gracefully...`);
     stopJourneyMonitor();
+
+    const forceTimer = setTimeout(() => {
+      console.warn('⚠️ Graceful shutdown timed out after 8s; forcing exit.');
+      process.exit(0);
+    }, 8000);
+    forceTimer.unref?.();
+
     server.close(async () => {
       console.log('🔒 HTTP & Socket.IO server closed.');
-      await pool.end();
-      console.log('🔒 PostgreSQL pool closed.');
-      process.exit(0);
+      try {
+        await pool.end();
+        console.log('🔒 PostgreSQL pool closed.');
+      } catch (err) {
+        console.warn('⚠️ Error closing PostgreSQL pool:', sanitizeDbErrorMessage(err));
+      } finally {
+        clearTimeout(forceTimer);
+        process.exit(0);
+      }
     });
+
+    server.closeIdleConnections?.();
   };
 
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  process.on('SIGINT', () => void shutdown('SIGINT'));
 };
 
-startServer().catch((err) => {
-  console.error('💥 Fatal error starting backend server:', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  startServer().catch((err) => {
+    console.error('💥 Fatal error starting backend server:', sanitizeDbErrorMessage(err));
+    process.exit(1);
+  });
+}

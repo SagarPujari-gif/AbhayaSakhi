@@ -1,9 +1,13 @@
-import express, { Application } from 'express';
+import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import path from 'path';
 import fs from 'fs';
-import { env } from './config/env';
+import {
+  createOriginPolicy,
+  defaultOriginPolicy,
+  OriginPolicyOptions,
+} from './config/origins';
 import healthRoutes from './routes/health.routes';
 import authRoutes from './routes/auth.routes';
 import profileRoutes from './routes/profile.routes';
@@ -13,21 +17,61 @@ import invitationRoutes from './routes/invitation.routes';
 import emergencyRoutes from './routes/emergency.routes';
 import journeyRoutes from './routes/journey.routes';
 import safetyMapRoutes from './routes/safetyMap.routes';
-import { csrfProtection } from './middlewares/csrf.middleware';
+import { createCsrfProtection } from './middlewares/csrf.middleware';
 import { notFoundHandler, errorHandler } from './middlewares/error.middleware';
 
-export const createApp = (): Application => {
-  const app = express();
+export interface CreateAppOptions extends OriginPolicyOptions {
+  clientDistDir?: string;
+}
 
-  // Security Middlewares
+const isApiOrServicePath = (reqPath: string): boolean =>
+  reqPath === '/api' ||
+  reqPath.startsWith('/api/') ||
+  reqPath === '/uploads' ||
+  reqPath.startsWith('/uploads/') ||
+  reqPath === '/socket.io' ||
+  reqPath.startsWith('/socket.io/');
+
+export const createApp = (options?: CreateAppOptions): Application => {
+  const app = express();
+  const originPolicy = options ? createOriginPolicy(options) : defaultOriginPolicy;
+
+  // Render reverse proxy runs 1 hop in front of Express; required for accurate req.ip & rate limiting
+  app.set('trust proxy', 1);
+
+  // Security headers and restrictive Content Security Policy for same-origin + OpenStreetMap + Google Fonts
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' }, // Allows client to render avatar images
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          frameAncestors: ["'self'"],
+          objectSrc: ["'none'"],
+          scriptSrc: ["'self'"],
+          scriptSrcAttr: ["'none'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          imgSrc: [
+            "'self'",
+            'data:',
+            'blob:',
+            'https://tile.openstreetmap.org',
+            'https://*.tile.openstreetmap.org',
+            'https://*.tile.openstreetmap.fr',
+          ],
+          connectSrc: ["'self'", ...originPolicy.connectSrcOrigins],
+          upgradeInsecureRequests: originPolicy.isProduction ? [] : null,
+        },
+      },
     })
   );
+
   app.use(
     cors({
-      origin: [env.CORS_ORIGIN, 'http://localhost:5173', 'http://127.0.0.1:5173'],
+      origin: originPolicy.expressCorsOrigin,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
@@ -38,9 +82,9 @@ export const createApp = (): Application => {
   app.use(express.json({ limit: '1mb' }));
 
   // CSRF & Origin checks on state-changing API routes
-  app.use('/api', csrfProtection);
+  app.use('/api', createCsrfProtection(originPolicy));
 
-  // Safe static asset serving for uploaded avatars
+  // Safe static asset serving for uploaded avatars (preserved for local dev until Phase 3)
   const uploadsDir = path.resolve(__dirname, '../uploads');
   if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
@@ -56,6 +100,7 @@ export const createApp = (): Application => {
       },
     })
   );
+  app.use('/uploads', notFoundHandler);
 
   // API Routes
   app.use('/api/health', healthRoutes);
@@ -67,6 +112,45 @@ export const createApp = (): Application => {
   app.use('/api/journeys', journeyRoutes);
   app.use('/api/safety-map', safetyMapRoutes);
   app.use('/api/admin', adminRoutes);
+
+  // Guarantee unknown /api routes always return JSON 404 and never receive index.html
+  app.use('/api', notFoundHandler);
+
+  // Serve compiled React frontend (client/dist) from compiled backend/dist or src seamlessly
+  const clientDistDir = options?.clientDistDir ?? path.resolve(__dirname, '../../client/dist');
+  const clientIndexHtml = path.join(clientDistDir, 'index.html');
+  const assetsSegment = `${path.sep}assets${path.sep}`;
+
+  if (fs.existsSync(clientDistDir)) {
+    app.use(
+      express.static(clientDistDir, {
+        dotfiles: 'ignore',
+        index: false,
+        setHeaders: (res, filePath) => {
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          if (path.basename(filePath) === 'index.html') {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (filePath.includes(assetsSegment)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+          }
+        },
+      })
+    );
+
+    if (fs.existsSync(clientIndexHtml)) {
+      app.get('*', (req: Request, res: Response, next: NextFunction) => {
+        if (isApiOrServicePath(req.path) || path.extname(req.path) !== '') {
+          next();
+          return;
+        }
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.sendFile(clientIndexHtml);
+      });
+    }
+  }
 
   // Fallback 404 & Global Error Handler
   app.use(notFoundHandler);

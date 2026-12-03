@@ -227,6 +227,9 @@ export async function registerApi(
       requiresVerification: true,
       email: data.email || email,
       message: data.message,
+      provider: data.provider,
+      providerAccepted: data.providerAccepted,
+      smtpAccepted: data.smtpAccepted,
       emailDeliveryFailed: data.emailDeliveryFailed,
       emailDeliveryError: data.emailDeliveryError,
       retryAfter: data.retryAfter,
@@ -378,7 +381,11 @@ export async function resendOtpApi(email: string): Promise<ResendOtpResult> {
     const data = await response.json();
     return {
       success: true,
-      message: data.message || 'Verification code sent. Please check your inbox.',
+      message:
+        data.message || 'Verification code accepted by email provider. Please check your inbox and spam folder.',
+      provider: data.provider,
+      providerAccepted: data.providerAccepted,
+      smtpAccepted: data.smtpAccepted,
       retryAfter: data.retryAfter ?? 60,
     };
   } catch (err: any) {
@@ -390,7 +397,7 @@ export async function resendOtpApi(email: string): Promise<ResendOtpResult> {
 }
 
 /**
- * Request a password reset link via Gmail SMTP.
+ * Request a password reset link via the configured email provider.
  * Connects to POST /api/auth/forgot-password
  */
 export async function forgotPasswordApi(email: string): Promise<ForgotPasswordResult> {
@@ -1335,15 +1342,22 @@ export async function getEmergencyEventByIdApi(
 export async function retryEmergencyRecipientApi(
   eventId: string,
   recipientId: string,
-  channel: 'ALL_FAILED' | 'EMAIL' | 'SMS' = 'ALL_FAILED'
-): Promise<WorkspaceResult<EmergencyEvent | null>> {
+  channel: 'ALL_FAILED' | 'EMAIL' | 'SMS' = 'ALL_FAILED',
+  confirmDuplicateRisk = false
+): Promise<
+  | { success: true; data: EmergencyEvent | null; message?: string; providerAccepted?: boolean }
+  | { success: false; error: string; code?: string }
+> {
   try {
     const response = await apiFetch(
       `${API_EMERGENCY}/events/${eventId}/recipients/${recipientId}/retry`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel }),
+        body: JSON.stringify({
+          channel,
+          ...(confirmDuplicateRisk ? { confirmDuplicateRisk: true } : {}),
+        }),
       }
     );
     const data = await response.json().catch(() => null);
@@ -1351,12 +1365,14 @@ export async function retryEmergencyRecipientApi(
       return {
         success: false,
         error: data?.error || `Retry failed (${response.status}).`,
+        code: data?.errorCode,
       };
     }
     return {
       success: true,
       data: (data?.event as EmergencyEvent) ?? null,
       message: data?.message,
+      providerAccepted: Boolean(data?.providerAccepted),
     };
   } catch (err: any) {
     return {
@@ -1471,7 +1487,7 @@ export async function createLiveJourneyApi(input: CreateLiveJourneyInput): Promi
   WorkspaceResult<{
     journey: JourneySession;
     recipients: JourneyRecipient[];
-    notificationOutcome?: { delivered: number; failed: number };
+    notificationOutcome?: { accepted?: number; delivered?: number; failed: number; unknown?: number };
   }>
 > {
   try {

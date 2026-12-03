@@ -1,16 +1,30 @@
 import { getAppBaseUrl } from '../config/env';
+import { sanitizeDbErrorMessage } from '../config/database';
 import { findUserById } from '../models/user.model';
 import { recordUserActivity } from '../models/workspace.model';
 import {
   evaluateOverdueAndEscalation,
   getActiveJourneyRecipients,
+  JourneyNotificationStatus,
   JourneyRecipientDTO,
   LiveJourneyDTO,
   mintTokensForJourneyRecipients,
   recordJourneyNotificationLog,
 } from '../models/journey.model';
-import { JourneyEmailEventType, sendJourneyStatusEmail } from './email.service';
+import { JourneyEmailEventType, SendEmailResult, sendJourneyStatusEmail } from './email.service';
 import { emitJourneyStatusUpdate } from './socket.service';
+
+export const resolveJourneyEmailNotificationStatus = (
+  emailRes: SendEmailResult
+): JourneyNotificationStatus => {
+  if (emailRes.success) {
+    return 'ACCEPTED';
+  }
+  if (emailRes.deliveryOutcome === 'TIMED_OUT' || emailRes.deliveryOutcome === 'UNKNOWN_OUTCOME') {
+    return 'UNKNOWN';
+  }
+  return 'FAILED';
+};
 
 const LINK_EVENT_TYPES = new Set<JourneyEmailEventType>([
   'STARTED',
@@ -27,9 +41,9 @@ export const dispatchJourneyEmailsToRecipients = async (params: {
   eventType: JourneyEmailEventType;
   rawTokensByRecipientId?: Record<string, string>;
   note?: string | null;
-}): Promise<{ delivered: number; failed: number }> => {
+}): Promise<{ accepted: number; delivered: number; failed: number; unknown: number }> => {
   if (params.recipients.length === 0) {
-    return { delivered: 0, failed: 0 };
+    return { accepted: 0, delivered: 0, failed: 0, unknown: 0 };
   }
 
   const appBaseUrl = getAppBaseUrl();
@@ -46,8 +60,10 @@ export const dispatchJourneyEmailsToRecipients = async (params: {
       : {};
   const tokenMap = { ...mintedTokens, ...(params.rawTokensByRecipientId ?? {}) };
 
+  let accepted = 0;
   let delivered = 0;
   let failed = 0;
+  let unknown = 0;
 
   await Promise.all(
     params.recipients.map(async (r) => {
@@ -68,22 +84,27 @@ export const dispatchJourneyEmailsToRecipients = async (params: {
         note: params.note ?? params.journey.notes,
       });
 
+      const persistedStatus = resolveJourneyEmailNotificationStatus(emailRes);
+
       await recordJourneyNotificationLog({
         journeyId: params.journey.id,
         recipientId: r.id,
         eventType: params.eventType,
         recipientEmail: r.email,
         success: emailRes.success,
+        status: persistedStatus,
         messageId: emailRes.messageId,
         errorMessage: emailRes.error,
       });
 
-      if (emailRes.success) delivered++;
+      if (persistedStatus === 'ACCEPTED') accepted++;
+      else if (persistedStatus === 'DELIVERED') delivered++;
+      else if (persistedStatus === 'UNKNOWN') unknown++;
       else failed++;
     })
   );
 
-  return { delivered, failed };
+  return { accepted, delivered, failed, unknown };
 };
 
 export const runMissedEtaEvaluationSweep = async (onlyJourneyId?: string) => {
@@ -124,7 +145,7 @@ export const runMissedEtaEvaluationSweep = async (onlyJourneyId?: string) => {
       userId: esc.userId,
       category: 'JOURNEY',
       title: 'Missed arrival grace period escalated',
-      detail: `Notified ${outcome.delivered} authorized contact(s)`,
+      detail: `Submitted alert to ${outcome.accepted + outcome.delivered} authorized contact(s)`,
     });
 
     await emitJourneyStatusUpdate(esc.journeyId, {
@@ -139,15 +160,50 @@ export const runMissedEtaEvaluationSweep = async (onlyJourneyId?: string) => {
   return { warnedCount: warnedJourneys.length, escalatedCount: escalatedJourneys.length };
 };
 
-let monitorInterval: NodeJS.Timeout | null = null;
+export const DEFAULT_MONITOR_INTERVAL_MS = 30 * 1000;
 
-export const startJourneyMonitor = (): void => {
-  if (monitorInterval) return;
+let monitorInterval: NodeJS.Timeout | null = null;
+let isSweepInFlight = false;
+
+export const isJourneyMonitorRunning = (): boolean => monitorInterval !== null;
+
+export const executeSafeMonitorSweep = async (
+  sweepFn: () => Promise<unknown> = () => runMissedEtaEvaluationSweep()
+): Promise<boolean> => {
+  if (isSweepInFlight) {
+    return false;
+  }
+
+  isSweepInFlight = true;
+  try {
+    await sweepFn();
+    return true;
+  } catch (err: unknown) {
+    console.error('⚠️ [JourneyMonitor] Sweep error:', sanitizeDbErrorMessage(err));
+    return false;
+  } finally {
+    isSweepInFlight = false;
+  }
+};
+
+export const startJourneyMonitor = (options?: {
+  intervalMs?: number;
+  sweepFn?: () => Promise<unknown>;
+}): boolean => {
+  if (monitorInterval) {
+    return false;
+  }
+
+  const intervalMs = options?.intervalMs ?? DEFAULT_MONITOR_INTERVAL_MS;
+  const sweepFn = options?.sweepFn;
+
   monitorInterval = setInterval(() => {
-    void runMissedEtaEvaluationSweep().catch((err) => {
-      console.error('⚠️ [JourneyMonitor] Sweep error:', err?.message || err);
+    void executeSafeMonitorSweep(sweepFn).catch((err) => {
+      console.error('⚠️ [JourneyMonitor] Unexpected timer failure:', sanitizeDbErrorMessage(err));
     });
-  }, 30 * 1000);
+  }, intervalMs);
+
+  return true;
 };
 
 export const stopJourneyMonitor = (): void => {
@@ -155,4 +211,5 @@ export const stopJourneyMonitor = (): void => {
     clearInterval(monitorInterval);
     monitorInterval = null;
   }
+  isSweepInFlight = false;
 };

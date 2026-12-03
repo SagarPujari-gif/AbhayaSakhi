@@ -177,8 +177,8 @@ export const ProfilePage: React.FC = () => {
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      setErrorMessage('Image size must be 5 MB or smaller.');
+    if (file.size > 1 * 1024 * 1024) {
+      setErrorMessage('Image size must be 1 MB or smaller.');
       return;
     }
 
@@ -407,7 +407,7 @@ export const ProfilePage: React.FC = () => {
               </Button>
             )}
           </div>
-          <span className="text-[11px] text-[#697575]">JPG, PNG, WebP (max 5 MB)</span>
+          <span className="text-[11px] text-[#697575]">JPG, PNG, WebP (max 1 MB)</span>
         </div>
 
         <div className="flex-1 w-full text-center sm:text-left space-y-2">

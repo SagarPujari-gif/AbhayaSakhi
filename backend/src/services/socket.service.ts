@@ -2,6 +2,11 @@ import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
+import {
+  createOriginPolicy,
+  defaultOriginPolicy,
+  OriginPolicyOptions,
+} from '../config/origins';
 import { parseCookies, SESSION_COOKIE_NAME } from '../middlewares/csrf.middleware';
 import { findUserById } from '../models/user.model';
 import {
@@ -20,11 +25,27 @@ const recipientRoom = (journeyId: string, recipientId: string) =>
  * Initialize authenticated Socket.IO rooms for real-time Journey Guardian updates.
  * Unverified or unauthorized sockets are rejected during handshake.
  */
-export const initializeSocketServer = (httpServer: HttpServer): SocketIOServer => {
+export const initializeSocketServer = (
+  httpServer: HttpServer,
+  originOptions?: OriginPolicyOptions
+): SocketIOServer => {
+  const originPolicy = originOptions
+    ? createOriginPolicy(originOptions)
+    : defaultOriginPolicy;
+
   const io = new SocketIOServer(httpServer, {
     cors: {
-      origin: [env.CORS_ORIGIN, 'http://localhost:5173', 'http://127.0.0.1:5173'],
+      origin: originPolicy.expressCorsOrigin,
       credentials: true,
+      methods: ['GET', 'POST'],
+    },
+    allowRequest: (req, callback) => {
+      const requestOrigin = req.headers.origin;
+      if (!requestOrigin || originPolicy.isAllowed(requestOrigin)) {
+        callback(null, true);
+        return;
+      }
+      callback('Cross-site Socket.IO origin is not permitted.', false);
     },
   });
 

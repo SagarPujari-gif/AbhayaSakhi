@@ -188,7 +188,7 @@ export const VerifyOtpPage: React.FC = () => {
       setIsMaxAttempts(false);
       setIsExpired(false);
       setInfoMessage(
-        result.message || 'Verification code sent. Please check your inbox and spam folder.'
+        result.message || 'Verification code accepted by email provider. Please check your inbox and spam folder.'
       );
       inputRefs.current[0]?.focus();
     } else {

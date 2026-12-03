@@ -71,7 +71,7 @@ export const toSafeUser = (row: UserRow): SafeUser => ({
 // Database queries
 // -----------------------------------------------------------------
 
-const USER_COLUMNS = `
+export const USER_COLUMNS = `
   id,
   full_name,
   email,

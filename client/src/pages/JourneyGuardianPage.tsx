@@ -445,14 +445,16 @@ export const JourneyGuardianPage: React.FC = () => {
       setDestSuggestions([]);
       setNotes('');
       setSelectedContactIds([]);
+      const acceptedCount = res.data.notificationOutcome?.accepted ?? 0;
       const deliveredCount = res.data.notificationOutcome?.delivered ?? 0;
+      const unknownCount = res.data.notificationOutcome?.unknown ?? 0;
       const failedCount = res.data.notificationOutcome?.failed ?? 0;
-      const outcomeMsg =
-        deliveredCount > 0 || failedCount > 0
-          ? ` Email alerts: ${deliveredCount} delivered${
-              failedCount > 0 ? `, ${failedCount} failed (check notification log)` : ''
-            }.`
-          : '';
+      const parts: string[] = [];
+      if (acceptedCount > 0) parts.push(`${acceptedCount} accepted by provider`);
+      if (deliveredCount > 0) parts.push(`${deliveredCount} confirmed delivered`);
+      if (unknownCount > 0) parts.push(`${unknownCount} unconfirmed`);
+      if (failedCount > 0) parts.push(`${failedCount} failed (check notification log)`);
+      const outcomeMsg = parts.length > 0 ? ` Email alerts: ${parts.join(', ')}.` : '';
       setSuccessMessage(`${res.message || 'Journey saved.'}${outcomeMsg}`);
       await loadWorkspace();
     } else {
@@ -966,8 +968,21 @@ export const JourneyGuardianPage: React.FC = () => {
                             <span className="truncate">
                               <strong>{n.eventType}</strong> &bull; {n.recipientEmail}
                             </span>
-                            <StatusBadge tone={n.status === 'DELIVERED' ? 'success' : 'emergency'} size="sm">
-                              {n.status}
+                            <StatusBadge
+                              tone={
+                                n.status === 'DELIVERED'
+                                  ? 'success'
+                                  : n.status === 'ACCEPTED'
+                                    ? 'primary'
+                                    : n.status === 'UNKNOWN'
+                                      ? 'warning'
+                                      : 'emergency'
+                              }
+                              size="sm"
+                            >
+                              {n.status === 'ACCEPTED'
+                                ? 'ACCEPTED (Provider Queued)'
+                                : n.status}
                             </StatusBadge>
                           </div>
                         ))}

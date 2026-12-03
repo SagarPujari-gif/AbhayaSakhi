@@ -6,10 +6,14 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsc && node -e \"const fs=require('fs'),path=require('path');const src='src/db/migrations',dst='dist/db/migrations';fs.mkdirSync(dst,{recursive:true});for(const f of fs.readdirSync(src))if(f.endsWith('.sql'))fs.copyFileSync(path.join(src,f),path.join(dst,f));\"",
     "start": "node dist/server.js",
     "lint": "tsc --noEmit",
-    "migrate": "tsx src/db/migrate.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "migrate": "tsx src/db/migrate.ts",
+    "migrate:prod": "node dist/db/migrate.js",
+    "avatars:backfill": "tsx src/db/backfillAvatars.ts",
+    "avatars:backfill:prod": "node dist/db/backfillAvatars.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

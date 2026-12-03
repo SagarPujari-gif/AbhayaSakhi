@@ -9,6 +9,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   APP_BASE_URL: z.string().optional(),
+  RENDER_EXTERNAL_URL: z.string().optional(),
 
   // PostgreSQL configuration
   DB_HOST: z.string().default('localhost'),
@@ -28,8 +29,18 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000), // 15 minutes
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(10),
 
-  // Email verification via Gmail SMTP / Nodemailer
-  SMTP_HOST: z.string().min(1, 'SMTP_HOST is required').default('smtp.gmail.com'),
+  // Email delivery provider ('smtp' for local Gmail SMTP, 'brevo' for Render HTTPS API)
+  EMAIL_PROVIDER: z
+    .preprocess((val) => {
+      if (typeof val === 'string') {
+        const trimmed = val.trim().toLowerCase();
+        return trimmed === '' ? undefined : trimmed;
+      }
+      return val;
+    }, z.enum(['smtp', 'brevo'], { message: "EMAIL_PROVIDER must be 'smtp' or 'brevo'" }).default('smtp')),
+
+  // Email verification via Gmail SMTP / Nodemailer (required when EMAIL_PROVIDER=smtp)
+  SMTP_HOST: z.string().default('smtp.gmail.com'),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   SMTP_SECURE: z
     .preprocess((val) => {
@@ -39,9 +50,14 @@ const envSchema = z.object({
       return Boolean(val);
     }, z.boolean())
     .default(false),
-  SMTP_USER: z.string().min(1, 'SMTP_USER is required'),
-  SMTP_PASS: z.string().min(1, 'SMTP_PASS is required'),
-  SMTP_FROM: z.string().min(1, 'SMTP_FROM is required').default('AbhayaSakhi <noreply@abhayasakhi.org>'),
+  SMTP_USER: z.string().optional().default(''),
+  SMTP_PASS: z.string().optional().default(''),
+  SMTP_FROM: z.string().default('AbhayaSakhi <noreply@abhayasakhi.org>'),
+
+  // Brevo HTTPS Transactional Email API configuration (required when EMAIL_PROVIDER=brevo)
+  BREVO_API_KEY: z.string().optional(),
+  BREVO_SENDER_EMAIL: z.string().optional(),
+  BREVO_SENDER_NAME: z.string().optional(),
 
   // Optional legacy Resend variables (no longer required)
   RESEND_API_KEY: z.string().optional(),
@@ -65,10 +81,67 @@ const envSchema = z.object({
   MSG91_OTP_TEMPLATE_ID: z.string().optional(),
   MSG91_SOS_TEMPLATE_ID: z.string().optional(),
   MSG91_WEBHOOK_SECRET: z.string().optional(),
+}).superRefine((data, ctx) => {
+  if (data.EMAIL_PROVIDER === 'smtp') {
+    if (!data.SMTP_HOST || !data.SMTP_HOST.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SMTP_HOST'],
+        message: 'SMTP_HOST is required when EMAIL_PROVIDER=smtp',
+      });
+    }
+    if (!data.SMTP_USER || !data.SMTP_USER.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SMTP_USER'],
+        message: 'SMTP_USER is required when EMAIL_PROVIDER=smtp',
+      });
+    }
+    if (!data.SMTP_PASS || !data.SMTP_PASS.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SMTP_PASS'],
+        message: 'SMTP_PASS is required when EMAIL_PROVIDER=smtp',
+      });
+    }
+    if (!data.SMTP_FROM || !data.SMTP_FROM.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SMTP_FROM'],
+        message: 'SMTP_FROM is required when EMAIL_PROVIDER=smtp',
+      });
+    }
+  } else if (data.EMAIL_PROVIDER === 'brevo') {
+    if (!data.BREVO_API_KEY || !data.BREVO_API_KEY.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['BREVO_API_KEY'],
+        message: 'BREVO_API_KEY is required when EMAIL_PROVIDER=brevo',
+      });
+    }
+    const senderEmail = data.BREVO_SENDER_EMAIL?.trim() || '';
+    if (!senderEmail) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['BREVO_SENDER_EMAIL'],
+        message: 'BREVO_SENDER_EMAIL is required when EMAIL_PROVIDER=brevo',
+      });
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['BREVO_SENDER_EMAIL'],
+        message: 'BREVO_SENDER_EMAIL must be a valid email address when EMAIL_PROVIDER=brevo',
+      });
+    }
+  }
 });
 
-const parseEnv = () => {
-  const result = envSchema.safeParse(process.env);
+export type EnvConfig = z.infer<typeof envSchema>;
+
+export const validateEnvConfig = (rawEnv: NodeJS.ProcessEnv) => envSchema.safeParse(rawEnv);
+
+const parseEnv = (): EnvConfig => {
+  const result = validateEnvConfig(process.env);
 
   if (!result.success) {
     console.error('❌ Invalid backend environment configuration:');
@@ -85,6 +158,15 @@ export const env = parseEnv();
 
 export const getAppBaseUrl = (): string => {
   const configured = env.APP_BASE_URL?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, '');
+  }
+
   const originFallback = env.CORS_ORIGIN.split(',')[0]?.trim();
-  return (configured || originFallback || 'http://localhost:5173').replace(/\/+$/, '');
+  if (originFallback && originFallback !== 'http://localhost:5173') {
+    return originFallback.replace(/\/+$/, '');
+  }
+
+  const renderUrl = env.RENDER_EXTERNAL_URL?.trim();
+  return (renderUrl || originFallback || 'http://localhost:5173').replace(/\/+$/, '');
 };

@@ -1,14 +1,11 @@
 import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import { env } from '../config/env';
+import { defaultOriginPolicy, OriginPolicy } from '../config/origins';
 
 export const SESSION_COOKIE_NAME = 'abhayasakhi_session';
 export const CSRF_COOKIE_NAME = 'abhayasakhi_csrf';
 export const CSRF_HEADER_NAME = 'x-csrf-token';
-
-const ALLOWED_ORIGINS = new Set(
-  [env.CORS_ORIGIN, 'http://localhost:5173', 'http://127.0.0.1:5173'].filter(Boolean)
-);
 
 /**
  * Safely parses the HTTP Cookie header without external dependencies.
@@ -115,43 +112,52 @@ const timingSafeStringEqual = (a: string, b: string): boolean => {
 };
 
 /**
- * Origin & double-submit CSRF verification for state-changing API requests.
+ * Builds origin & double-submit CSRF verification middleware for state-changing API requests.
  */
-export const csrfProtection = (req: Request, res: Response, next: NextFunction): void => {
-  const method = req.method.toUpperCase();
-  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
-    next();
-    return;
-  }
+export const createCsrfProtection = (
+  originPolicy: OriginPolicy = defaultOriginPolicy
+) => {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const method = req.method.toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+      next();
+      return;
+    }
 
-  // Validate Origin when supplied by a browser
-  const origin = req.headers.origin;
-  if (origin && !ALLOWED_ORIGINS.has(origin)) {
-    res.status(403).json({
-      status: 'error',
-      error: 'Cross-site request origin is not permitted.',
-    });
-    return;
-  }
-
-  const cookies = parseCookies(req.headers.cookie);
-  const hasSessionCookie = Boolean(cookies[SESSION_COOKIE_NAME]);
-
-  // Enforce double-submit CSRF token whenever an active cookie session exists
-  if (hasSessionCookie) {
-    const csrfCookie = cookies[CSRF_COOKIE_NAME];
-    const headerRaw = req.headers[CSRF_HEADER_NAME];
-    const csrfHeader = typeof headerRaw === 'string' ? headerRaw.trim() : '';
-
-    if (!csrfCookie || !csrfHeader || !timingSafeStringEqual(csrfCookie, csrfHeader)) {
+    // Validate Origin when supplied by a browser using the shared origin policy
+    const origin = req.headers.origin;
+    if (origin && !originPolicy.isAllowed(origin)) {
       res.status(403).json({
         status: 'error',
-        error: 'Invalid or missing CSRF token. Please refresh the page and try again.',
-        code: 'CSRF_INVALID',
+        error: 'Cross-site request origin is not permitted.',
       });
       return;
     }
-  }
 
-  next();
+    const cookies = parseCookies(req.headers.cookie);
+    const hasSessionCookie = Boolean(cookies[SESSION_COOKIE_NAME]);
+
+    // Enforce double-submit CSRF token whenever an active cookie session exists
+    if (hasSessionCookie) {
+      const csrfCookie = cookies[CSRF_COOKIE_NAME];
+      const headerRaw = req.headers[CSRF_HEADER_NAME];
+      const csrfHeader = typeof headerRaw === 'string' ? headerRaw.trim() : '';
+
+      if (!csrfCookie || !csrfHeader || !timingSafeStringEqual(csrfCookie, csrfHeader)) {
+        res.status(403).json({
+          status: 'error',
+          error: 'Invalid or missing CSRF token. Please refresh the page and try again.',
+          code: 'CSRF_INVALID',
+        });
+        return;
+      }
+    }
+
+    next();
+  };
 };
+
+/**
+ * Default Origin & double-submit CSRF middleware using runtime environment origins.
+ */
+export const csrfProtection = createCsrfProtection(defaultOriginPolicy);

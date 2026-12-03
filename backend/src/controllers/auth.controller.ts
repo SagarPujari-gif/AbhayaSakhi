@@ -27,6 +27,8 @@ import {
   sendVerificationOtpEmail,
   sendPasswordResetEmail,
   validateRecipientDomain,
+  buildEmailDeliveryStatusMeta,
+  SendEmailResult,
 } from '../services/email.service';
 import {
   setSessionCookie,
@@ -200,7 +202,7 @@ export const register = async (
       return;
     }
 
-    // Dispatch branded verification email via Gmail SMTP
+    // Dispatch branded verification email via configured email provider
     const emailResult = await sendVerificationOtpEmail(
       normalizedEmail,
       otpSession.data.otp,
@@ -210,28 +212,12 @@ export const register = async (
     if (!emailResult.success) {
       // Clear cooldown so the user is not forced to wait 60s when the initial email failed
       await clearResendCooldown(newUser.id, normalizedEmail);
-      res.status(201).json({
-        status: 'ok',
-        message: `Account created, but the verification email could not be sent: ${emailResult.error || 'Delivery failed.'}`,
-        requiresVerification: true,
-        email: newUser.email,
-        emailDeliveryFailed: true,
-        emailDeliveryError: emailResult.error,
-        errorCode: emailResult.errorCode,
-        retryAfter: 0,
-      });
+      res.status(201).json(buildRegisterEmailResponse(newUser.email, emailResult));
       return;
     }
 
     // Success — NEVER return JWT token, OTP code, or OTP hash
-    res.status(201).json({
-      status: 'ok',
-      message: 'Registration successful. A 6-digit verification code has been sent to your email address.',
-      requiresVerification: true,
-      email: newUser.email,
-      smtpAccepted: true,
-      retryAfter: 60,
-    });
+    res.status(201).json(buildRegisterEmailResponse(newUser.email, emailResult));
   } catch (err) {
     next(err);
   }
@@ -240,6 +226,59 @@ export const register = async (
 // -----------------------------------------------------------------
 // POST /api/auth/login
 // -----------------------------------------------------------------
+
+export const buildRegisterEmailResponse = (
+  email: string,
+  emailResult: SendEmailResult
+) => {
+  const emailStatus = buildEmailDeliveryStatusMeta(emailResult);
+  if (!emailResult.success) {
+    return {
+      status: 'ok' as const,
+      message: `Account created, but the verification email could not be accepted for delivery: ${emailResult.error || 'Delivery failed.'}`,
+      requiresVerification: true,
+      email,
+      emailDeliveryFailed: true,
+      emailDeliveryError: emailResult.error,
+      errorCode: emailResult.errorCode,
+      ...emailStatus,
+      retryAfter: 0,
+    };
+  }
+
+  return {
+    status: 'ok' as const,
+    message:
+      'Registration successful. Your 6-digit verification code has been accepted by the email provider. Check your inbox and spam folder.',
+    requiresVerification: true,
+    email,
+    ...emailStatus,
+    retryAfter: 60,
+  };
+};
+
+export const buildResendOtpResponse = (emailResult: SendEmailResult) => {
+  const emailStatus = buildEmailDeliveryStatusMeta(emailResult);
+  if (!emailResult.success) {
+    return {
+      status: 'error' as const,
+      error:
+        emailResult.error ||
+        'Failed to submit the verification code to your email provider. Please try again shortly.',
+      errorCode: emailResult.errorCode,
+      ...emailStatus,
+      retryAfter: 0,
+    };
+  }
+
+  return {
+    status: 'ok' as const,
+    message:
+      'If an unverified account exists for this email address, the verification code has been accepted by the email provider.',
+    ...emailStatus,
+    retryAfter: 60,
+  };
+};
 
 export const login = async (
   req: Request,
@@ -492,25 +531,15 @@ export const resendOtp = async (
     );
 
     if (!emailResult.success) {
-      // Allow user to retry after fixing configuration or transient SMTP errors
+      // Allow user to retry after fixing configuration or transient provider errors
       await clearResendCooldown(user.id, normalizedEmail);
       const statusCode = emailResult.errorCode === 'RECIPIENT_REJECTED' ? 400 : 502;
-      res.status(statusCode).json({
-        status: 'error',
-        error: emailResult.error || 'Failed to deliver the verification code to your email provider. Please try again shortly.',
-        errorCode: emailResult.errorCode,
-        retryAfter: 0,
-      });
+      res.status(statusCode).json(buildResendOtpResponse(emailResult));
       return;
     }
 
     // Success — generic response without leaking internal IDs
-    res.status(200).json({
-      status: 'ok',
-      message: 'If an unverified account exists for this email address, a verification code has been sent.',
-      smtpAccepted: true,
-      retryAfter: 60,
-    });
+    res.status(200).json(buildResendOtpResponse(emailResult));
   } catch (err) {
     next(err);
   }

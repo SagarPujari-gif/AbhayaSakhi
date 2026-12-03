@@ -282,7 +282,7 @@ export const TrustedContactsPage: React.FC = () => {
 
     if (res.success) {
       setOtpSuccess(
-        res.message || `6-digit verification code sent to ${otpTarget.email} via Gmail SMTP.`
+        res.message || `6-digit verification code accepted for delivery to ${otpTarget.email}.`
       );
       setOtpCooldown(res.data.retryAfter ?? 60);
     } else {
@@ -326,7 +326,7 @@ export const TrustedContactsPage: React.FC = () => {
     if (res.success) {
       setContacts((prev) => prev.map((c) => (c.id === res.data.id ? res.data : c)));
       setSuccessMessage(
-        `Invitation email sent to ${contact.contactName} (${contact.email}) via Gmail SMTP.`
+        res.message || `Invitation email submitted to provider for ${contact.contactName} (${contact.email}).`
       );
     } else {
       setErrorMessage(res.error);
@@ -885,7 +885,7 @@ export const TrustedContactsPage: React.FC = () => {
         <form onSubmit={handleVerifyContactOtp} className="space-y-4">
           <Notification
             tone="info"
-            message={`Send a 6-digit single-use verification code to ${otpTarget?.email} via Gmail SMTP, then enter the code shared by ${otpTarget?.contactName}.`}
+            message={`Send a 6-digit single-use verification code to ${otpTarget?.email}, then enter the code shared by ${otpTarget?.contactName}.`}
           />
 
           {otpSuccess && <Notification tone="success" message={otpSuccess} />}

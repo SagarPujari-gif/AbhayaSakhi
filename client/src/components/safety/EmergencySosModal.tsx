@@ -30,7 +30,7 @@ export const EmergencySosModal: React.FC<EmergencySosModalProps> = ({
       <div className="space-y-4">
         <Notification
           tone="info"
-          message={`You have ${eligibleCount} verified, consenting contact(s) eligible for recipient-selected Emergency SOS alerts via Gmail SMTP. Opening the SOS Console lets you choose exact recipients, optional location sharing, and the 5-second safety buffer.`}
+          message={`You have ${eligibleCount} verified, consenting contact(s) eligible for recipient-selected Emergency SOS email alerts. Opening the SOS Console lets you choose exact recipients, optional location sharing, and the 5-second safety buffer.`}
         />
 
         <div className="space-y-2.5">

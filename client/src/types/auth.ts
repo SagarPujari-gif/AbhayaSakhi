@@ -90,8 +90,11 @@ export type EmergencyEventStatus =
   | 'CANCELLED'
   | 'ACTIVE'
   | 'NOTIFICATIONS_QUEUED'
+  | 'NOTIFICATIONS_ACCEPTED'
+  | 'NOTIFICATIONS_PARTIALLY_ACCEPTED'
   | 'NOTIFICATIONS_PARTIALLY_DELIVERED'
   | 'NOTIFICATIONS_DELIVERED'
+  | 'NOTIFICATIONS_UNKNOWN'
   | 'NOTIFICATION_FAILURE'
   | 'RESOLVED';
 
@@ -99,8 +102,10 @@ export type RecipientDeliveryStatus =
   | 'PENDING'
   | 'QUEUED'
   | 'SENDING'
+  | 'ACCEPTED'
   | 'DELIVERED'
   | 'FAILED'
+  | 'UNKNOWN'
   | 'ACKNOWLEDGED';
 
 export type SmsDeliveryStatus =
@@ -146,7 +151,7 @@ export interface EmergencyAttempt {
   recipientId: string;
   attemptNumber: number;
   channel: 'EMAIL' | 'SMS';
-  status: 'SENDING' | 'DELIVERED' | 'FAILED' | 'UNAVAILABLE';
+  status: 'SENDING' | 'ACCEPTED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'UNKNOWN' | 'UNAVAILABLE';
   providerMessageId: string | null;
   errorMessage: string | null;
   createdAt: string;
@@ -170,9 +175,11 @@ export interface EmergencyEvent {
   recipients?: EmergencyRecipient[];
   recipientSummary?: {
     total: number;
+    accepted?: number;
     delivered: number;
     acknowledged: number;
     failed: number;
+    unknown?: number;
     pending: number;
   };
 }
@@ -319,7 +326,7 @@ export interface JourneyNotification {
   recipientId: string | null;
   eventType: string;
   recipientEmail: string;
-  status: 'DELIVERED' | 'FAILED';
+  status: 'ACCEPTED' | 'DELIVERED' | 'FAILED' | 'UNKNOWN';
   errorMessage: string | null;
   createdAt: string;
 }
@@ -537,11 +544,16 @@ export interface AuthSuccessResponse {
   user: User;
 }
 
+export type EmailProviderType = 'smtp' | 'brevo';
+
 export interface RegisterSuccessResponse {
   status: 'ok';
   message: string;
   requiresVerification: boolean;
   email: string;
+  provider?: EmailProviderType;
+  providerAccepted?: boolean;
+  smtpAccepted?: boolean;
   emailDeliveryFailed?: boolean;
   emailDeliveryError?: string;
   errorCode?: string;
@@ -610,6 +622,9 @@ export type RegisterResult =
       requiresVerification: true;
       email: string;
       message: string;
+      provider?: EmailProviderType;
+      providerAccepted?: boolean;
+      smtpAccepted?: boolean;
       emailDeliveryFailed?: boolean;
       emailDeliveryError?: string;
       retryAfter?: number;
@@ -621,7 +636,14 @@ export type VerifyOtpResult =
   | { success: false; error: string; code?: string; attemptsRemaining?: number };
 
 export type ResendOtpResult =
-  | { success: true; message: string; retryAfter?: number }
+  | {
+      success: true;
+      message: string;
+      provider?: EmailProviderType;
+      providerAccepted?: boolean;
+      smtpAccepted?: boolean;
+      retryAfter?: number;
+    }
   | { success: false; error: string; errorCode?: string; retryAfter?: number };
 
 export type ForgotPasswordResult =

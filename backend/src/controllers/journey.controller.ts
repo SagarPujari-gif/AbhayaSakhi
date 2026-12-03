@@ -176,7 +176,7 @@ export const postCreateJourneyController = async (
       return;
     }
 
-    let notificationOutcome = { delivered: 0, failed: 0 };
+    let notificationOutcome = { accepted: 0, delivered: 0, failed: 0, unknown: 0 };
     if (created.journey.status === 'ACTIVE' && created.recipients.length > 0) {
       const owner = await findUserById(userId);
       notificationOutcome = await dispatchJourneyEmailsToRecipients({
@@ -225,7 +225,7 @@ export const postStartDraftJourneyController = async (
       return;
     }
 
-    let notificationOutcome = { delivered: 0, failed: 0 };
+    let notificationOutcome = { accepted: 0, delivered: 0, failed: 0, unknown: 0 };
     if (started.recipients.length > 0) {
       const owner = await findUserById(userId);
       notificationOutcome = await dispatchJourneyEmailsToRecipients({
