@@ -10,11 +10,13 @@ import { testDbConnection } from '../config/database';
 export const getHealth = async (_req: Request, res: Response): Promise<void> => {
   const db = await testDbConnection();
   const ready = db.ok;
+  const renderCommit = process.env.RENDER_GIT_COMMIT?.trim();
 
   res.status(ready ? 200 : 503).json({
     status: ready ? 'ok' : 'degraded',
     service: 'AbhayaSakhi Backend API',
     version: '0.1.0',
+    ...(renderCommit ? { commit: renderCommit.slice(0, 12) } : {}),
     server: 'running',
     database: db.ok ? 'connected' : 'disconnected',
     ready,

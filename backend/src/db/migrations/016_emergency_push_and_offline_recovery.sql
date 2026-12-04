@@ -107,6 +107,9 @@ ALTER TABLE emergency_notification_attempts
   DROP CONSTRAINT IF EXISTS chk_attempt_status;
 
 ALTER TABLE emergency_notification_attempts
+  ALTER COLUMN status TYPE VARCHAR(48);
+
+ALTER TABLE emergency_notification_attempts
   ADD CONSTRAINT chk_attempt_channel CHECK (
     channel IN ('EMAIL', 'SMS', 'SOCKET', 'WEB_PUSH')
   ),
@@ -147,6 +150,9 @@ BEGIN
     EXECUTE format('ALTER TABLE emergency_recipient_tokens DROP CONSTRAINT IF EXISTS %I', constraint_name);
   END LOOP;
 END $$;
+
+ALTER TABLE emergency_recipient_tokens
+  ALTER COLUMN channel TYPE VARCHAR(16);
 
 ALTER TABLE emergency_recipient_tokens
   ADD CONSTRAINT emergency_recipient_tokens_channel_check CHECK (

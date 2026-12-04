@@ -1,5 +1,18 @@
 import type { Pool } from 'pg';
 import { pool } from '../config/database';
+import { getEmergencySchemaCapabilities } from './emergency.model';
+
+export class PushSchemaPendingError extends Error {
+  readonly code = 'WEB_PUSH_SCHEMA_PENDING';
+  readonly statusCode = 503;
+
+  constructor(
+    message = 'Browser push storage (Migration 016) is not yet applied on the database.'
+  ) {
+    super(message);
+    this.name = 'PushSchemaPendingError';
+  }
+}
 
 type QueryablePool = Pick<Pool, 'query'>;
 
@@ -73,6 +86,11 @@ export const upsertPushSubscription = async (
     throw new Error('Push subscription requires a verified userId or contactEmail.');
   }
 
+  const caps = await getEmergencySchemaCapabilities(dbPool);
+  if (!caps.hasPushSubscriptionsTable) {
+    throw new PushSchemaPendingError();
+  }
+
   const res = await dbPool.query<PushSubscriptionRow>(
     `INSERT INTO push_subscriptions (
        user_id, contact_email, endpoint, p256dh_key, auth_secret,
@@ -120,6 +138,11 @@ export const revokePushSubscription = async (
     return { revoked: false };
   }
 
+  const caps = await getEmergencySchemaCapabilities(dbPool);
+  if (!caps.hasPushSubscriptionsTable) {
+    return { revoked: false };
+  }
+
   const res = await dbPool.query<{ id: string }>(
     `UPDATE push_subscriptions
      SET is_active = FALSE,
@@ -148,6 +171,9 @@ export const listActiveSubscriptionsForOwner = async (
   const userId = params.userId ?? null;
   if (!userId && !normalizedEmail) return [];
 
+  const caps = await getEmergencySchemaCapabilities(dbPool);
+  if (!caps.hasPushSubscriptionsTable) return [];
+
   const res = await dbPool.query<PushSubscriptionRow>(
     `SELECT *
      FROM push_subscriptions
@@ -174,6 +200,9 @@ export const getActivePushSubscriptionsForRecipientEmail = async (
   const normalizedEmail = email.trim().toLowerCase();
   if (!normalizedEmail) return [];
 
+  const caps = await getEmergencySchemaCapabilities(dbPool);
+  if (!caps.hasPushSubscriptionsTable) return [];
+
   const res = await dbPool.query<PushSubscriptionRow & { owner_verified_email?: string | null }>(
     `SELECT DISTINCT ps.*, u.email AS owner_verified_email
      FROM push_subscriptions ps
@@ -195,6 +224,8 @@ export const getActivePushSubscriptionsForRecipientEmail = async (
 };
 
 export const markPushSubscriptionSuccess = async (endpoint: string): Promise<void> => {
+  const caps = await getEmergencySchemaCapabilities();
+  if (!caps.hasPushSubscriptionsTable) return;
   await pool.query(
     `UPDATE push_subscriptions
      SET last_success_at = NOW(),
@@ -210,6 +241,8 @@ export const markPushSubscriptionFailure = async (params: {
   statusCode?: number;
   errorMessage: string;
 }): Promise<{ deactivated: boolean }> => {
+  const caps = await getEmergencySchemaCapabilities();
+  if (!caps.hasPushSubscriptionsTable) return { deactivated: false };
   const isGone = params.statusCode === 404 || params.statusCode === 410;
   await pool.query(
     `UPDATE push_subscriptions

@@ -15,12 +15,14 @@ import {
   getEmergencyAckPreview,
   getEmergencyEventDetails,
   getEmergencyEventsByUser,
+  getEmergencySchemaCapabilities,
   resolveEmergencyEvent,
   resolveVerifiedContactEmailByToken,
   updateSmsDeliveryStatusFromWebhook,
 } from '../models/emergency.model';
 import {
   listActiveSubscriptionsForOwner,
+  PushSchemaPendingError,
   revokePushSubscription,
   upsertPushSubscription,
 } from '../models/pushSubscription.model';
@@ -609,16 +611,21 @@ const resolveOptionalAuthenticatedUser = async (req: Request) => {
   }
 };
 
-export const getWebPushStatusController = (
+export const getWebPushStatusController = async (
   _req: Request,
   res: Response
-): void => {
+): Promise<void> => {
   const status = getWebPushStatus();
+  const caps = await getEmergencySchemaCapabilities();
   res.status(200).json({
     status: 'ok',
     configured: status.configured,
     publicKey: status.publicKey,
-    reason: status.reason,
+    reason: caps.hasPushSubscriptionsTable
+      ? status.reason
+      : 'Database Migration 016 is pending before browser push subscriptions can be registered.',
+    schemaReady: caps.hasPushSubscriptionsTable,
+    sosRealtimeSchemaReady: caps.hasRealtimeRecipientColumns,
   });
 };
 
@@ -699,6 +706,14 @@ export const postSubscribePushController = async (
       subscription: saved,
     });
   } catch (err) {
+    if (err instanceof PushSchemaPendingError) {
+      res.status(503).json({
+        status: 'error',
+        code: err.code,
+        error: err.message,
+      });
+      return;
+    }
     next(err);
   }
 };

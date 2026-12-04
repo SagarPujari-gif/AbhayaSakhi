@@ -10,6 +10,7 @@ import {
   claimRecipientForRetry,
   CrashOrphanedChannelRecord,
   generateAckToken,
+  getEmergencySchemaCapabilities,
   getEventNotificationRecipientsSnapshot,
   getPendingSosAlertsForRecipientEmail,
   hashAckToken,
@@ -209,6 +210,7 @@ export const deliverRealtimeChannelsForRecipient = async (params: {
     }) => Promise<WebPushBatchResult>;
     recordOutcomeFn?: typeof recordRealtimeAttemptOutcome;
     emitOwnerStatusFn?: typeof emitSosStatusToOwner;
+    getSchemaCapabilitiesFn?: typeof getEmergencySchemaCapabilities;
   };
 }): Promise<RealtimeDispatchOutcome> => {
   const { recipient } = params;
@@ -223,6 +225,17 @@ export const deliverRealtimeChannelsForRecipient = async (params: {
       pushAccepted: false,
       pushAttempted: false,
       finalStatus: recipient.realtime_delivery_status ?? 'ACKNOWLEDGED',
+    };
+  }
+
+  const getCapsFn = params.deps?.getSchemaCapabilitiesFn ?? getEmergencySchemaCapabilities;
+  const schemaCaps = await getCapsFn();
+  if (!schemaCaps.hasRealtimeRecipientColumns) {
+    return {
+      socketDelivered: false,
+      pushAccepted: false,
+      pushAttempted: false,
+      finalStatus: 'NOT_APPLICABLE',
     };
   }
 

@@ -68,7 +68,9 @@ export function formatRealtimeStatusLabel(status?: RealtimeDeliveryStatus): stri
       return 'EXPIRED';
     case 'PENDING':
       return 'PENDING';
+    case 'NOT_APPLICABLE':
+      return 'NOT_APPLICABLE';
     default:
-      return 'QUEUED';
+      return 'NOT_APPLICABLE';
   }
 }

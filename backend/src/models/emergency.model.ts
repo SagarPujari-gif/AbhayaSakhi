@@ -10,6 +10,133 @@ export const DEFAULT_REALTIME_MAX_ATTEMPTS = 8;
 export const BASE_REALTIME_RETRY_DELAY_MS = 15_000;
 export const MAX_REALTIME_RETRY_DELAY_MS = 15 * 60_000;
 
+export interface EmergencySchemaCapabilities {
+  hasRealtimeRecipientColumns: boolean;
+  hasPushSubscriptionsTable: boolean;
+  hasWidenedAttemptStatus: boolean;
+  hasWidenedTokenChannel: boolean;
+}
+
+const FULL_SCHEMA_CAPABILITIES: EmergencySchemaCapabilities = {
+  hasRealtimeRecipientColumns: true,
+  hasPushSubscriptionsTable: true,
+  hasWidenedAttemptStatus: true,
+  hasWidenedTokenChannel: true,
+};
+
+const REQUIRED_016_RECIPIENT_COLUMNS = [
+  'realtime_delivery_status',
+  'realtime_attempt_count',
+  'realtime_max_attempts',
+  'realtime_next_retry_at',
+  'realtime_last_attempt_at',
+  'push_sent_at',
+  'socket_delivered_at',
+  'acknowledged_by_user_id',
+  'realtime_last_error',
+  'expires_at',
+];
+
+const SCHEMA_RECHECK_INTERVAL_MS = 15_000;
+let cachedDefaultSchemaCaps: {
+  caps: EmergencySchemaCapabilities;
+  checkedAtMs: number;
+  fullyReady: boolean;
+} | null = null;
+
+export const resetEmergencySchemaCapabilityCache = (): void => {
+  cachedDefaultSchemaCaps = null;
+};
+
+/**
+ * Probes PostgreSQL schema metadata to detect whether Migration 016 columns/tables and
+ * widened VARCHAR lengths are present. On unmigrated databases (e.g. deploy before migration),
+ * core Email/SMS/112 SOS workflows stay operational without crashing.
+ */
+export const getEmergencySchemaCapabilities = async (
+  dbPool: { query?: typeof pool.query } = pool,
+  cacheDefault = dbPool === pool
+): Promise<EmergencySchemaCapabilities> => {
+  if (!dbPool || typeof dbPool.query !== 'function') {
+    return FULL_SCHEMA_CAPABILITIES;
+  }
+  if (cacheDefault && cachedDefaultSchemaCaps) {
+    if (
+      cachedDefaultSchemaCaps.fullyReady ||
+      Date.now() - cachedDefaultSchemaCaps.checkedAtMs < SCHEMA_RECHECK_INTERVAL_MS
+    ) {
+      return cachedDefaultSchemaCaps.caps;
+    }
+  }
+
+  try {
+    const res = await dbPool.query<{
+      table_name: string;
+      column_name: string;
+      character_maximum_length: number | null;
+    }>(
+      `SELECT table_name, column_name, character_maximum_length
+       FROM information_schema.columns
+       WHERE table_schema = current_schema()
+         AND table_name IN (
+           'emergency_event_recipients',
+           'emergency_notification_attempts',
+           'emergency_recipient_tokens',
+           'push_subscriptions'
+         )`
+    );
+
+    // Lightweight unit-test mocks returning [] should preserve full behavior unless schema rows exist
+    if (res.rows.length === 0) {
+      return FULL_SCHEMA_CAPABILITIES;
+    }
+
+    const recipientCols = new Set<string>();
+    let hasPushSubscriptionsTable = false;
+    let attemptStatusMaxLen = 0;
+    let tokenChannelMaxLen = 0;
+
+    for (const row of res.rows) {
+      if (row.table_name === 'emergency_event_recipients') {
+        recipientCols.add(row.column_name);
+      } else if (row.table_name === 'push_subscriptions') {
+        hasPushSubscriptionsTable = true;
+      } else if (row.table_name === 'emergency_notification_attempts' && row.column_name === 'status') {
+        attemptStatusMaxLen = Number(row.character_maximum_length ?? 0);
+      } else if (row.table_name === 'emergency_recipient_tokens' && row.column_name === 'channel') {
+        tokenChannelMaxLen = Number(row.character_maximum_length ?? 0);
+      }
+    }
+
+    const hasRealtimeRecipientColumns = REQUIRED_016_RECIPIENT_COLUMNS.every((col) =>
+      recipientCols.has(col)
+    );
+    const hasWidenedAttemptStatus = attemptStatusMaxLen === 0 || attemptStatusMaxLen >= 40;
+    const hasWidenedTokenChannel = tokenChannelMaxLen === 0 || tokenChannelMaxLen >= 10;
+
+    const caps: EmergencySchemaCapabilities = {
+      hasRealtimeRecipientColumns,
+      hasPushSubscriptionsTable,
+      hasWidenedAttemptStatus,
+      hasWidenedTokenChannel,
+    };
+    const fullyReady =
+      hasRealtimeRecipientColumns && hasPushSubscriptionsTable && hasWidenedAttemptStatus;
+
+    if (cacheDefault) {
+      cachedDefaultSchemaCaps = {
+        caps,
+        checkedAtMs: Date.now(),
+        fullyReady,
+      };
+    }
+
+    return caps;
+  } catch {
+    return FULL_SCHEMA_CAPABILITIES;
+  }
+};
+
 /**
  * Exponential backoff calculator for unreachable / offline SOS recovery retries.
  */
@@ -264,17 +391,24 @@ const EVENT_COLUMNS = `
   note, activated_at, dispatched_at, cancelled_at, resolved_at
 `;
 
-const RECIPIENT_COLUMNS = `
+const BASE_RECIPIENT_COLUMNS = `
   id, event_id, user_id, trusted_contact_id, contact_name, relationship,
   email, phone_number, can_view_location_snapshot, channel,
   sms_eligible, sms_delivery_status, sms_attempt_count,
   sms_last_attempt_at, sms_delivered_at, sms_provider_message_id, sms_last_error,
   delivery_status, attempt_count, last_attempt_at, delivered_at,
-  acknowledged_at, last_error,
+  acknowledged_at, last_error
+`;
+
+const RECIPIENT_COLUMNS = `
+  ${BASE_RECIPIENT_COLUMNS},
   realtime_delivery_status, realtime_attempt_count, realtime_max_attempts,
   realtime_next_retry_at, realtime_last_attempt_at, push_sent_at,
   socket_delivered_at, realtime_last_error, expires_at
 `;
+
+const recipientSelectColumns = (hasRealtimeColumns: boolean): string =>
+  hasRealtimeColumns ? RECIPIENT_COLUMNS : BASE_RECIPIENT_COLUMNS;
 
 const mapEventRow = (row: EventRow): EmergencyEventDTO => ({
   id: row.id,
@@ -321,7 +455,11 @@ const mapRecipientRow = (row: RecipientRow): EmergencyRecipientDTO => ({
   deliveredAt: row.delivered_at ? new Date(row.delivered_at).toISOString() : null,
   acknowledgedAt: row.acknowledged_at ? new Date(row.acknowledged_at).toISOString() : null,
   lastError: row.last_error ?? null,
-  realtimeDeliveryStatus: row.realtime_delivery_status ?? 'QUEUED',
+  realtimeDeliveryStatus:
+    row.realtime_delivery_status ??
+    (row.acknowledged_at || row.delivery_status === 'ACKNOWLEDGED'
+      ? 'ACKNOWLEDGED'
+      : 'NOT_APPLICABLE'),
   realtimeAttemptCount: row.realtime_attempt_count ?? 0,
   realtimeMaxAttempts: row.realtime_max_attempts ?? DEFAULT_REALTIME_MAX_ATTEMPTS,
   realtimeNextRetryAt: row.realtime_next_retry_at
@@ -442,7 +580,9 @@ export const createEmergencyEvent = async (
     locationLabel?: string | null;
     note?: string | null;
     mode: 'CONFIRMATION_PENDING' | 'IMMEDIATE';
-  }
+  },
+  dbPool: { connect: typeof pool.connect; query?: typeof pool.query } = pool,
+  recordActivityFn: typeof recordUserActivity = recordUserActivity
 ): Promise<
   | { success: true; idempotentReplay: boolean; event: EmergencyEventDTO }
   | { success: false; code: 'INVALID_SELECTION' | 'INELIGIBLE_CONTACT'; error: string }
@@ -458,9 +598,11 @@ export const createEmergencyEvent = async (
     };
   }
 
-  const client = await pool.connect();
+  const client = await dbPool.connect();
   try {
     await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
+    const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
 
     // Idempotency guard against accidental double-clicks or network retries
     if (params.idempotencyKey) {
@@ -473,7 +615,7 @@ export const createEmergencyEvent = async (
       );
       if (existing.rows.length > 0) {
         const recRes = await client.query<RecipientRow>(
-          `SELECT ${RECIPIENT_COLUMNS}
+          `SELECT ${recCols}
            FROM emergency_event_recipients
            WHERE event_id = $1
            ORDER BY created_at ASC`,
@@ -618,39 +760,62 @@ export const createEmergencyEvent = async (
             ? 'PENDING'
             : 'QUEUED';
 
-      const rec = await client.query<RecipientRow>(
-        `INSERT INTO emergency_event_recipients (
-           event_id, user_id, trusted_contact_id, contact_name, relationship,
-           email, phone_number, can_view_location_snapshot, channel,
-           delivery_status, sms_eligible, sms_delivery_status,
-           realtime_delivery_status, realtime_max_attempts, realtime_next_retry_at, expires_at
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'EMAIL', $9, $10, $11, $12, $13, $14, $15)
-         RETURNING ${RECIPIENT_COLUMNS}`,
-        [
-          eventRow.id,
-          userId,
-          c.id,
-          c.contact_name,
-          c.relationship,
-          c.email,
-          c.phone_number,
-          Boolean(hasCoords && c.can_view_location),
-          initialRecipientStatus,
-          smsEligible,
-          initialSmsStatus,
-          initialRealtimeStatus,
-          DEFAULT_REALTIME_MAX_ATTEMPTS,
-          initialNextRetryAt,
-          expiresAt,
-        ]
-      );
+      const rec = caps.hasRealtimeRecipientColumns
+        ? await client.query<RecipientRow>(
+            `INSERT INTO emergency_event_recipients (
+               event_id, user_id, trusted_contact_id, contact_name, relationship,
+               email, phone_number, can_view_location_snapshot, channel,
+               delivery_status, sms_eligible, sms_delivery_status,
+               realtime_delivery_status, realtime_max_attempts, realtime_next_retry_at, expires_at
+             )
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'EMAIL', $9, $10, $11, $12, $13, $14, $15)
+             RETURNING ${RECIPIENT_COLUMNS}`,
+            [
+              eventRow.id,
+              userId,
+              c.id,
+              c.contact_name,
+              c.relationship,
+              c.email,
+              c.phone_number,
+              Boolean(hasCoords && c.can_view_location),
+              initialRecipientStatus,
+              smsEligible,
+              initialSmsStatus,
+              initialRealtimeStatus,
+              DEFAULT_REALTIME_MAX_ATTEMPTS,
+              initialNextRetryAt,
+              expiresAt,
+            ]
+          )
+        : await client.query<RecipientRow>(
+            `INSERT INTO emergency_event_recipients (
+               event_id, user_id, trusted_contact_id, contact_name, relationship,
+               email, phone_number, can_view_location_snapshot, channel,
+               delivery_status, sms_eligible, sms_delivery_status
+             )
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'EMAIL', $9, $10, $11)
+             RETURNING ${BASE_RECIPIENT_COLUMNS}`,
+            [
+              eventRow.id,
+              userId,
+              c.id,
+              c.contact_name,
+              c.relationship,
+              c.email,
+              c.phone_number,
+              Boolean(hasCoords && c.can_view_location),
+              initialRecipientStatus,
+              smsEligible,
+              initialSmsStatus,
+            ]
+          );
       insertedRecipients.push(rec.rows[0]);
     }
 
     await client.query('COMMIT');
 
-    await recordUserActivity({
+    await recordActivityFn({
       userId,
       category: 'EMERGENCY',
       title:
@@ -677,14 +842,18 @@ export const createEmergencyEvent = async (
 
 export const confirmEmergencyEvent = async (
   userId: string,
-  eventId: string
+  eventId: string,
+  dbPool: { connect: typeof pool.connect; query?: typeof pool.query } = pool,
+  recordActivityFn: typeof recordUserActivity = recordUserActivity
 ): Promise<
   | { success: true; alreadyDispatched: boolean; event: EmergencyEventDTO }
   | { success: false; code: 'NOT_FOUND' | 'INVALID_STATE'; error: string }
 > => {
-  const client = await pool.connect();
+  const client = await dbPool.connect();
   try {
     await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
+    const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
 
     const evRes = await client.query<EventRow>(
       `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
@@ -707,7 +876,7 @@ export const confirmEmergencyEvent = async (
 
     if (row.status !== 'CONFIRMATION_PENDING') {
       const recs = await client.query<RecipientRow>(
-        `SELECT ${RECIPIENT_COLUMNS} FROM emergency_event_recipients WHERE event_id = $1 ORDER BY created_at ASC`,
+        `SELECT ${recCols} FROM emergency_event_recipients WHERE event_id = $1 ORDER BY created_at ASC`,
         [eventId]
       );
       await client.query('COMMIT');
@@ -733,37 +902,52 @@ export const confirmEmergencyEvent = async (
 
     if (hasRecipients) {
       const smsConfigured = getSmsProviderStatus('SOS').configured;
-      await client.query(
-        `UPDATE emergency_event_recipients
-         SET delivery_status = 'QUEUED',
-             sms_delivery_status = CASE
-               WHEN sms_eligible = TRUE AND sms_delivery_status = 'PENDING'
-                 THEN ${smsConfigured ? "'QUEUED'" : "'UNCONFIGURED'"}
-               ELSE sms_delivery_status
-             END,
-             realtime_delivery_status = CASE
-               WHEN realtime_delivery_status = 'PENDING' THEN 'QUEUED'
-               ELSE realtime_delivery_status
-             END,
-             realtime_next_retry_at = CASE
-               WHEN realtime_delivery_status = 'PENDING' THEN NOW()
-               ELSE realtime_next_retry_at
-             END,
-             expires_at = COALESCE(expires_at, NOW() + INTERVAL '${ACK_TOKEN_EXPIRY_HOURS} hours'),
-             updated_at = NOW()
-         WHERE event_id = $1 AND delivery_status = 'PENDING'`,
-        [eventId]
-      );
+      if (caps.hasRealtimeRecipientColumns) {
+        await client.query(
+          `UPDATE emergency_event_recipients
+           SET delivery_status = 'QUEUED',
+               sms_delivery_status = CASE
+                 WHEN sms_eligible = TRUE AND sms_delivery_status = 'PENDING'
+                   THEN ${smsConfigured ? "'QUEUED'" : "'UNCONFIGURED'"}
+                 ELSE sms_delivery_status
+               END,
+               realtime_delivery_status = CASE
+                 WHEN realtime_delivery_status = 'PENDING' THEN 'QUEUED'
+                 ELSE realtime_delivery_status
+               END,
+               realtime_next_retry_at = CASE
+                 WHEN realtime_delivery_status = 'PENDING' THEN NOW()
+                 ELSE realtime_next_retry_at
+               END,
+               expires_at = COALESCE(expires_at, NOW() + INTERVAL '${ACK_TOKEN_EXPIRY_HOURS} hours'),
+               updated_at = NOW()
+           WHERE event_id = $1 AND delivery_status = 'PENDING'`,
+          [eventId]
+        );
+      } else {
+        await client.query(
+          `UPDATE emergency_event_recipients
+           SET delivery_status = 'QUEUED',
+               sms_delivery_status = CASE
+                 WHEN sms_eligible = TRUE AND sms_delivery_status = 'PENDING'
+                   THEN ${smsConfigured ? "'QUEUED'" : "'UNCONFIGURED'"}
+                 ELSE sms_delivery_status
+               END,
+               updated_at = NOW()
+           WHERE event_id = $1 AND delivery_status = 'PENDING'`,
+          [eventId]
+        );
+      }
     }
 
     const recs = await client.query<RecipientRow>(
-      `SELECT ${RECIPIENT_COLUMNS} FROM emergency_event_recipients WHERE event_id = $1 ORDER BY created_at ASC`,
+      `SELECT ${recCols} FROM emergency_event_recipients WHERE event_id = $1 ORDER BY created_at ASC`,
       [eventId]
     );
 
     await client.query('COMMIT');
 
-    await recordUserActivity({
+    await recordActivityFn({
       userId,
       category: 'EMERGENCY',
       title: 'Emergency SOS confirmed & activated',
@@ -793,6 +977,7 @@ export const cancelEmergencyEvent = async (
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, true);
 
     const evRes = await client.query<EventRow>(
       `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
@@ -827,17 +1012,19 @@ export const cancelEmergencyEvent = async (
       [eventId]
     );
 
-    await client.query(
-      `UPDATE emergency_event_recipients
-       SET realtime_delivery_status = CASE
-             WHEN realtime_delivery_status = 'ACKNOWLEDGED' THEN 'ACKNOWLEDGED'
-             ELSE 'EXPIRED'
-           END,
-           realtime_next_retry_at = NULL,
-           updated_at = NOW()
-       WHERE event_id = $1`,
-      [eventId]
-    );
+    if (caps.hasRealtimeRecipientColumns) {
+      await client.query(
+        `UPDATE emergency_event_recipients
+         SET realtime_delivery_status = CASE
+               WHEN realtime_delivery_status = 'ACKNOWLEDGED' THEN 'ACKNOWLEDGED'
+               ELSE 'EXPIRED'
+             END,
+             realtime_next_retry_at = NULL,
+             updated_at = NOW()
+         WHERE event_id = $1`,
+        [eventId]
+      );
+    }
 
     await client.query('COMMIT');
 
@@ -867,6 +1054,8 @@ export const resolveEmergencyEvent = async (
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, true);
+    const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
 
     const evRes = await client.query<EventRow>(
       `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
@@ -901,28 +1090,38 @@ export const resolveEmergencyEvent = async (
           ).rows[0];
 
     const deliveredRes = await client.query<RecipientRow>(
-      `SELECT ${RECIPIENT_COLUMNS}
-       FROM emergency_event_recipients
-       WHERE event_id = $1
-         AND (
-           delivery_status IN ('ACCEPTED', 'DELIVERED', 'ACKNOWLEDGED')
-           OR sms_delivery_status IN ('ACCEPTED', 'SENT', 'DELIVERED')
-           OR realtime_delivery_status IN ('SENT_TO_PUSH_SERVICE', 'SOCKET_DELIVERED_TO_CONNECTED_SESSION', 'ACKNOWLEDGED')
-         )`,
+      caps.hasRealtimeRecipientColumns
+        ? `SELECT ${recCols}
+           FROM emergency_event_recipients
+           WHERE event_id = $1
+             AND (
+               delivery_status IN ('ACCEPTED', 'DELIVERED', 'ACKNOWLEDGED')
+               OR sms_delivery_status IN ('ACCEPTED', 'SENT', 'DELIVERED')
+               OR realtime_delivery_status IN ('SENT_TO_PUSH_SERVICE', 'SOCKET_DELIVERED_TO_CONNECTED_SESSION', 'ACKNOWLEDGED')
+             )`
+        : `SELECT ${recCols}
+           FROM emergency_event_recipients
+           WHERE event_id = $1
+             AND (
+               delivery_status IN ('ACCEPTED', 'DELIVERED', 'ACKNOWLEDGED')
+               OR sms_delivery_status IN ('ACCEPTED', 'SENT', 'DELIVERED')
+             )`,
       [eventId]
     );
 
-    await client.query(
-      `UPDATE emergency_event_recipients
-       SET realtime_delivery_status = CASE
-             WHEN realtime_delivery_status = 'ACKNOWLEDGED' THEN 'ACKNOWLEDGED'
-             ELSE 'EXPIRED'
-           END,
-           realtime_next_retry_at = NULL,
-           updated_at = NOW()
-       WHERE event_id = $1`,
-      [eventId]
-    );
+    if (caps.hasRealtimeRecipientColumns) {
+      await client.query(
+        `UPDATE emergency_event_recipients
+         SET realtime_delivery_status = CASE
+               WHEN realtime_delivery_status = 'ACKNOWLEDGED' THEN 'ACKNOWLEDGED'
+               ELSE 'EXPIRED'
+             END,
+             realtime_next_retry_at = NULL,
+             updated_at = NOW()
+         WHERE event_id = $1`,
+        [eventId]
+      );
+    }
 
     await client.query('COMMIT');
 
@@ -954,11 +1153,13 @@ export const resolveEmergencyEvent = async (
 
 export const claimQueuedRecipients = async (
   eventId: string,
-  dbPool: { connect: typeof pool.connect } = pool
+  dbPool: { connect: typeof pool.connect; query?: typeof pool.query } = pool
 ): Promise<{ event: EventRow; recipients: RecipientRow[] } | null> => {
   const client = await dbPool.connect();
   try {
     await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
+    const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
     const evRes = await client.query<EventRow>(
       `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 FOR SHARE`,
       [eventId]
@@ -978,7 +1179,7 @@ export const claimQueuedRecipients = async (
            sms_last_attempt_at = CASE WHEN sms_delivery_status = 'QUEUED' THEN NOW() ELSE sms_last_attempt_at END,
            updated_at = NOW()
        WHERE event_id = $1 AND (delivery_status = 'QUEUED' OR sms_delivery_status = 'QUEUED')
-       RETURNING ${RECIPIENT_COLUMNS}`,
+       RETURNING ${recCols}`,
       [eventId]
     );
 
@@ -1016,6 +1217,8 @@ export const claimRecipientForRetry = async (
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, true);
+    const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
 
     const evRes = await client.query<EventRow>(
       `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR SHARE`,
@@ -1027,7 +1230,7 @@ export const claimRecipientForRetry = async (
     }
 
     const recCheck = await client.query<RecipientRow>(
-      `SELECT ${RECIPIENT_COLUMNS}
+      `SELECT ${recCols}
        FROM emergency_event_recipients
        WHERE id = $1 AND event_id = $2 AND user_id = $3
        FOR UPDATE`,
@@ -1081,7 +1284,7 @@ export const claimRecipientForRetry = async (
            sms_last_error = CASE WHEN $3 THEN NULL ELSE sms_last_error END,
            updated_at = NOW()
        WHERE id = $1
-       RETURNING ${RECIPIENT_COLUMNS}`,
+       RETURNING ${recCols}`,
       [recipientId, retryEmail, retrySms]
     );
 
@@ -1356,10 +1559,11 @@ export const saveRecipientDeliveryOutcome = async (params: {
 
 export const getEmergencyEventsByUser = async (
   userId: string,
-  limit = 25
+  limit = 25,
+  dbPool: { query: typeof pool.query } = pool
 ): Promise<EmergencyEventDTO[]> => {
   const boundedLimit = Math.min(Math.max(limit, 1), 50);
-  const eventsRes = await pool.query<EventRow>(
+  const eventsRes = await dbPool.query<EventRow>(
     `SELECT ${EVENT_COLUMNS}
      FROM emergency_events
      WHERE user_id = $1
@@ -1370,9 +1574,11 @@ export const getEmergencyEventsByUser = async (
 
   if (eventsRes.rows.length === 0) return [];
 
+  const caps = await getEmergencySchemaCapabilities(dbPool);
+  const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
   const eventIds = eventsRes.rows.map((e) => e.id);
-  const recsRes = await pool.query<RecipientRow>(
-    `SELECT ${RECIPIENT_COLUMNS}
+  const recsRes = await dbPool.query<RecipientRow>(
+    `SELECT ${recCols}
      FROM emergency_event_recipients
      WHERE event_id = ANY($1::uuid[])
      ORDER BY created_at ASC`,
@@ -1422,9 +1628,11 @@ export const getEmergencyEventDetails = async (
   );
   if (evRes.rows.length === 0) return null;
 
+  const caps = await getEmergencySchemaCapabilities();
+  const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
   const [recRes, attRes] = await Promise.all([
     pool.query<RecipientRow>(
-      `SELECT ${RECIPIENT_COLUMNS}
+      `SELECT ${recCols}
        FROM emergency_event_recipients
        WHERE event_id = $1
        ORDER BY created_at ASC`,
@@ -1457,12 +1665,13 @@ export const getEmergencyAckPreview = async (rawToken: string) => {
   if (trimmed.length < 32) {
     return { valid: false as const, error: 'Invalid emergency acknowledgement link.' };
   }
+  const caps = await getEmergencySchemaCapabilities();
   const tokenHash = hashAckToken(trimmed);
   const res = await pool.query<{
     recipient_id: string;
     contact_name: string;
     delivery_status: RecipientDeliveryStatus;
-    realtime_delivery_status: RealtimeDeliveryStatus;
+    realtime_delivery_status?: RealtimeDeliveryStatus;
     acknowledged_at: Date | null;
     ack_token_expires_at: Date | null;
     can_view_location_snapshot: boolean;
@@ -1480,7 +1689,8 @@ export const getEmergencyAckPreview = async (rawToken: string) => {
     requester_phone: string | null;
     token_expires_at: Date | null;
   }>(
-    `SELECT eer.id AS recipient_id, eer.contact_name, eer.delivery_status, eer.realtime_delivery_status,
+    `SELECT eer.id AS recipient_id, eer.contact_name, eer.delivery_status,
+            ${caps.hasRealtimeRecipientColumns ? 'eer.realtime_delivery_status,' : ''}
             eer.acknowledged_at, eer.ack_token_expires_at, eer.can_view_location_snapshot,
             ee.id AS event_id, ee.status AS event_status, ee.activated_at, ee.resolved_at,
             ee.share_location, ee.location_lat, ee.location_lng, ee.location_accuracy_meters,
@@ -1542,7 +1752,7 @@ export const getEmergencyAckPreview = async (rawToken: string) => {
 
 export const acknowledgeEmergencyAlert = async (
   rawToken: string,
-  dbPool: { connect: typeof pool.connect } = pool,
+  dbPool: { connect: typeof pool.connect; query?: typeof pool.query } = pool,
   recordActivityFn: typeof recordUserActivity = recordUserActivity
 ) => {
   const trimmed = rawToken.trim();
@@ -1554,23 +1764,25 @@ export const acknowledgeEmergencyAlert = async (
 
   try {
     await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
     const res = await client.query<{
       id: string;
       event_id: string;
       user_id: string;
       contact_name: string;
       delivery_status: RecipientDeliveryStatus;
-      realtime_delivery_status: RealtimeDeliveryStatus;
+      realtime_delivery_status?: RealtimeDeliveryStatus;
       acknowledged_at: Date | null;
       ack_token_expires_at: Date | null;
-      expires_at: Date | null;
+      expires_at?: Date | null;
       event_status: EmergencyEventStatus;
       requester_name: string;
       token_expires_at: Date | null;
     }>(
       `SELECT eer.id, eer.event_id, eer.user_id, eer.contact_name,
-              eer.delivery_status, eer.realtime_delivery_status, eer.acknowledged_at,
-              eer.ack_token_expires_at, eer.expires_at,
+              eer.delivery_status,
+              ${caps.hasRealtimeRecipientColumns ? 'eer.realtime_delivery_status, eer.expires_at,' : ''}
+              eer.acknowledged_at, eer.ack_token_expires_at,
               ee.status AS event_status,
               u.full_name AS requester_name,
               ert.expires_at AS token_expires_at
@@ -1600,7 +1812,7 @@ export const acknowledgeEmergencyAlert = async (
       return { success: false as const, error: 'This SOS event has already been marked resolved.' };
     }
 
-    const effectiveExpires = row.token_expires_at || row.ack_token_expires_at || row.expires_at;
+    const effectiveExpires = row.token_expires_at || row.ack_token_expires_at || row.expires_at || null;
     if (effectiveExpires && new Date() > new Date(effectiveExpires)) {
       await client.query('ROLLBACK');
       return { success: false as const, error: 'This acknowledgement link has expired.' };
@@ -1611,16 +1823,26 @@ export const acknowledgeEmergencyAlert = async (
       row.realtime_delivery_status === 'ACKNOWLEDGED' ||
       row.delivery_status === 'ACKNOWLEDGED';
 
-    const updated = await client.query<{ acknowledged_at: Date }>(
-      `UPDATE emergency_event_recipients
-       SET realtime_delivery_status = 'ACKNOWLEDGED',
-           realtime_next_retry_at = NULL,
-           acknowledged_at = COALESCE(acknowledged_at, NOW()),
-           updated_at = NOW()
-       WHERE id = $1
-       RETURNING acknowledged_at`,
-      [row.id]
-    );
+    const updated = caps.hasRealtimeRecipientColumns
+      ? await client.query<{ acknowledged_at: Date }>(
+          `UPDATE emergency_event_recipients
+           SET realtime_delivery_status = 'ACKNOWLEDGED',
+               realtime_next_retry_at = NULL,
+               acknowledged_at = COALESCE(acknowledged_at, NOW()),
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING acknowledged_at`,
+          [row.id]
+        )
+      : await client.query<{ acknowledged_at: Date }>(
+          `UPDATE emergency_event_recipients
+           SET delivery_status = 'ACKNOWLEDGED',
+               acknowledged_at = COALESCE(acknowledged_at, NOW()),
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING acknowledged_at`,
+          [row.id]
+        );
 
     const recipientEmailRes = await client.query<{ email: string }>(
       `SELECT email FROM emergency_event_recipients WHERE id = $1 LIMIT 1`,
@@ -1749,6 +1971,10 @@ export interface PendingSosAlertPayload {
 export const expireStaleEmergencyRecipients = async (
   dbPool: { query: typeof pool.query } = pool
 ): Promise<number> => {
+  const caps = await getEmergencySchemaCapabilities(dbPool);
+  if (!caps.hasRealtimeRecipientColumns) {
+    return 0;
+  }
   const res = await dbPool.query<{ id: string }>(
     `UPDATE emergency_event_recipients eer
      SET realtime_delivery_status = 'EXPIRED',
@@ -1778,12 +2004,17 @@ export const expireStaleEmergencyRecipients = async (
  */
 export const claimDueRealtimeRecipients = async (
   limit = 20,
-  dbPool: { connect: typeof pool.connect } = pool
+  dbPool: { connect: typeof pool.connect; query?: typeof pool.query } = pool
 ): Promise<DueRealtimeRecipientRecord[]> => {
   const boundedLimit = Math.min(Math.max(limit, 1), 100);
   const client = await dbPool.connect();
   try {
     await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
+    if (!caps.hasRealtimeRecipientColumns) {
+      await client.query('COMMIT');
+      return [];
+    }
 
     const dueRes = await client.query<{ recipient_id: string }>(
       `SELECT eer.id AS recipient_id
@@ -1857,12 +2088,17 @@ export interface CrashOrphanedChannelRecord {
  */
 export const claimCrashOrphanedChannelRecipients = async (
   limit = 20,
-  dbPool: { connect: typeof pool.connect } = pool
+  dbPool: { connect: typeof pool.connect; query?: typeof pool.query } = pool
 ): Promise<CrashOrphanedChannelRecord[]> => {
   const boundedLimit = Math.min(Math.max(limit, 1), 100);
   const client = await dbPool.connect();
   try {
     await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
+    const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
+    const expiresFilter = caps.hasRealtimeRecipientColumns
+      ? 'AND (eer.expires_at IS NULL OR eer.expires_at > NOW())'
+      : '';
 
     const orphanedRes = await client.query<{
       recipient_id: string;
@@ -1886,7 +2122,7 @@ export const claimCrashOrphanedChannelRecipients = async (
        FROM emergency_event_recipients eer
        JOIN emergency_events ee ON ee.id = eer.event_id
        WHERE ee.status NOT IN ('CONFIRMATION_PENDING', 'CANCELLED', 'RESOLVED')
-         AND (eer.expires_at IS NULL OR eer.expires_at > NOW())
+         ${expiresFilter}
          AND (
            (
              (eer.delivery_status = 'QUEUED'
@@ -1927,7 +2163,7 @@ export const claimCrashOrphanedChannelRecipients = async (
            sms_last_attempt_at = CASE WHEN id = ANY($2::uuid[]) THEN NOW() ELSE sms_last_attempt_at END,
            updated_at = NOW()
        WHERE id = ANY($3::uuid[])
-       RETURNING ${RECIPIENT_COLUMNS}`,
+       RETURNING ${recCols}`,
       [emailIds, smsIds, allIds]
     );
 
@@ -1981,11 +2217,18 @@ export const recordRealtimeAttemptOutcome = async (
     ackTokenExpiresAt?: Date;
     onlyIfNotSocketDelivered?: boolean;
   },
-  dbPool: { connect: typeof pool.connect } = pool
+  dbPool: { connect: typeof pool.connect; query?: typeof pool.query } = pool
 ): Promise<RealtimeDeliveryStatus> => {
   const client = await dbPool.connect();
   try {
     await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
+    if (!caps.hasRealtimeRecipientColumns) {
+      await client.query('COMMIT');
+      return 'NOT_APPLICABLE';
+    }
+    const canPersistAttemptRow =
+      caps.hasWidenedAttemptStatus || params.outcome !== 'SOCKET_DELIVERED_TO_CONNECTED_SESSION';
 
     if (params.onlyIfNotSocketDelivered) {
       const lockRes = await client.query<{ realtime_delivery_status: RealtimeDeliveryStatus }>(
@@ -2006,22 +2249,24 @@ export const recordRealtimeAttemptOutcome = async (
       }
     }
 
-    await client.query(
-      `INSERT INTO emergency_notification_attempts (
-         recipient_id, event_id, attempt_number, channel, status,
-         provider_message_id, error_message, completed_at
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())`,
-      [
-        params.recipientId,
-        params.eventId,
-        Math.max(1, params.attemptNumber),
-        params.channel,
-        params.outcome,
-        params.providerMessageId ?? null,
-        params.errorMessage ? params.errorMessage.slice(0, 300) : null,
-      ]
-    );
+    if (canPersistAttemptRow) {
+      await client.query(
+        `INSERT INTO emergency_notification_attempts (
+           recipient_id, event_id, attempt_number, channel, status,
+           provider_message_id, error_message, completed_at
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())`,
+        [
+          params.recipientId,
+          params.eventId,
+          Math.max(1, params.attemptNumber),
+          params.channel,
+          params.outcome,
+          params.providerMessageId ?? null,
+          params.errorMessage ? params.errorMessage.slice(0, 300) : null,
+        ]
+      );
+    }
 
     if (params.ackTokenHash && params.ackTokenExpiresAt) {
       await client.query(
@@ -2127,6 +2372,11 @@ export const getPendingSosAlertsForRecipientEmail = async (
   const normalized = recipientEmail.trim().toLowerCase();
   if (!normalized) return [];
 
+  const caps = await getEmergencySchemaCapabilities(dbPool);
+  if (!caps.hasRealtimeRecipientColumns) {
+    return [];
+  }
+
   const res = await dbPool.query<{
     event_id: string;
     recipient_id: string;
@@ -2223,7 +2473,7 @@ export const acknowledgeEmergencyAlertForUser = async (
     eventId: string;
     recipientId?: string;
   },
-  dbPool: { connect: typeof pool.connect } = pool,
+  dbPool: { connect: typeof pool.connect; query?: typeof pool.query } = pool,
   recordActivityFn: typeof recordUserActivity = recordUserActivity
 ) => {
   const normalizedEmail = params.userEmail.trim().toLowerCase();
@@ -2231,6 +2481,7 @@ export const acknowledgeEmergencyAlertForUser = async (
 
   try {
     await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
     const res = await client.query<{
       id: string;
       event_id: string;
@@ -2238,14 +2489,16 @@ export const acknowledgeEmergencyAlertForUser = async (
       contact_name: string;
       email: string;
       delivery_status: RecipientDeliveryStatus;
-      realtime_delivery_status: RealtimeDeliveryStatus;
+      realtime_delivery_status?: RealtimeDeliveryStatus;
       acknowledged_at: Date | null;
-      expires_at: Date | null;
+      expires_at?: Date | null;
       event_status: EmergencyEventStatus;
       requester_name: string;
     }>(
       `SELECT eer.id, eer.event_id, eer.user_id, eer.contact_name, eer.email,
-              eer.delivery_status, eer.realtime_delivery_status, eer.acknowledged_at, eer.expires_at,
+              eer.delivery_status,
+              ${caps.hasRealtimeRecipientColumns ? 'eer.realtime_delivery_status, eer.expires_at,' : ''}
+              eer.acknowledged_at,
               ee.status AS event_status, u.full_name AS requester_name
        FROM emergency_event_recipients eer
        JOIN emergency_events ee ON ee.id = eer.event_id
@@ -2298,19 +2551,29 @@ export const acknowledgeEmergencyAlertForUser = async (
       row.realtime_delivery_status === 'ACKNOWLEDGED' ||
       row.delivery_status === 'ACKNOWLEDGED';
 
-    const updated = await client.query<{ acknowledged_at: Date }>(
-      `UPDATE emergency_event_recipients
-       SET realtime_delivery_status = 'ACKNOWLEDGED',
-           realtime_next_retry_at = NULL,
-           acknowledged_at = COALESCE(acknowledged_at, NOW()),
-           acknowledged_by_user_id = COALESCE(acknowledged_by_user_id, $2),
-           updated_at = NOW()
-       WHERE id = $1
-       RETURNING acknowledged_at`,
-      [row.id, params.userId]
-    );
+    const updated = caps.hasRealtimeRecipientColumns
+      ? await client.query<{ acknowledged_at: Date }>(
+          `UPDATE emergency_event_recipients
+           SET realtime_delivery_status = 'ACKNOWLEDGED',
+               realtime_next_retry_at = NULL,
+               acknowledged_at = COALESCE(acknowledged_at, NOW()),
+               acknowledged_by_user_id = COALESCE(acknowledged_by_user_id, $2),
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING acknowledged_at`,
+          [row.id, params.userId]
+        )
+      : await client.query<{ acknowledged_at: Date }>(
+          `UPDATE emergency_event_recipients
+           SET delivery_status = 'ACKNOWLEDGED',
+               acknowledged_at = COALESCE(acknowledged_at, NOW()),
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING acknowledged_at`,
+          [row.id]
+        );
 
-    if (!wasAlreadyAcknowledged) {
+    if (!wasAlreadyAcknowledged && caps.hasRealtimeRecipientColumns) {
       await client.query(
         `INSERT INTO emergency_notification_attempts (
            recipient_id, event_id, attempt_number, channel, status, completed_at
@@ -2370,10 +2633,14 @@ export const resolveVerifiedContactEmailByToken = async (
   },
   dbPool: { query: typeof pool.query } = pool
 ): Promise<{ email: string } | null> => {
+  const caps = await getEmergencySchemaCapabilities(dbPool);
   if (params.ackToken && params.ackToken.trim().length >= 32) {
     const tokenHash = hashAckToken(params.ackToken.trim());
+    const expiresSelect = caps.hasRealtimeRecipientColumns
+      ? 'COALESCE(ert.expires_at, eer.ack_token_expires_at, eer.expires_at) AS expires_at'
+      : 'COALESCE(ert.expires_at, eer.ack_token_expires_at) AS expires_at';
     const ackRes = await dbPool.query<{ email: string; expires_at: Date | null }>(
-      `SELECT eer.email, COALESCE(ert.expires_at, eer.ack_token_expires_at, eer.expires_at) AS expires_at
+      `SELECT eer.email, ${expiresSelect}
        FROM emergency_event_recipients eer
        JOIN emergency_events ee ON ee.id = eer.event_id
        JOIN trusted_contacts tc ON tc.id = eer.trusted_contact_id

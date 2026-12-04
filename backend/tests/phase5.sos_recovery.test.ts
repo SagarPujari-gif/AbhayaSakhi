@@ -15,14 +15,21 @@ import {
   calculateEmergencyRetryDelayMs,
   claimCrashOrphanedChannelRecipients,
   claimDueRealtimeRecipients,
-  generateAckToken,
+  confirmEmergencyEvent,
+  createEmergencyEvent,
+  expireStaleEmergencyRecipients,
+  getEmergencyEventsByUser,
+  getEmergencySchemaCapabilities,
   getPendingSosAlertsForRecipientEmail,
   recordRealtimeAttemptOutcome,
+  resetEmergencySchemaCapabilityCache,
   resolveVerifiedContactEmailByToken,
 } from '../src/models/emergency.model';
 import {
   getActivePushSubscriptionsForRecipientEmail,
+  listActiveSubscriptionsForOwner,
   markPushSubscriptionFailure,
+  PushSchemaPendingError,
   upsertPushSubscription,
 } from '../src/models/pushSubscription.model';
 import {
@@ -96,6 +103,7 @@ describe('Phase 5: Reliable Emergency SOS Notifications, Web Push & Offline Reco
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
     });
+    await pool.end().catch(() => undefined);
   });
 
   it('verifies migration 016 adds push_subscriptions, recovery queue states, and safe constraints cleanly', () => {
@@ -260,6 +268,12 @@ describe('Phase 5: Reliable Emergency SOS Notifications, Web Push & Offline Reco
             return 'SOCKET_DELIVERED_TO_CONNECTED_SESSION';
           },
           emitOwnerStatusFn: () => undefined,
+          getSchemaCapabilitiesFn: async () => ({
+            hasRealtimeRecipientColumns: true,
+            hasPushSubscriptionsTable: true,
+            hasWidenedAttemptStatus: true,
+            hasWidenedTokenChannel: true,
+          }),
         },
       });
 
@@ -332,6 +346,12 @@ describe('Phase 5: Reliable Emergency SOS Notifications, Web Push & Offline Reco
             return 'SENT_TO_PUSH_SERVICE';
           },
           emitOwnerStatusFn: () => undefined,
+          getSchemaCapabilitiesFn: async () => ({
+            hasRealtimeRecipientColumns: true,
+            hasPushSubscriptionsTable: true,
+            hasWidenedAttemptStatus: true,
+            hasWidenedTokenChannel: true,
+          }),
         },
       });
 
@@ -1059,6 +1079,12 @@ describe('Phase 5: Reliable Emergency SOS Notifications, Web Push & Offline Reco
         },
         recordOutcomeFn: async () => 'SENT_TO_PUSH_SERVICE',
         emitOwnerStatusFn: () => undefined,
+        getSchemaCapabilitiesFn: async () => ({
+          hasRealtimeRecipientColumns: true,
+          hasPushSubscriptionsTable: true,
+          hasWidenedAttemptStatus: true,
+          hasWidenedTokenChannel: true,
+        }),
       },
     });
     assert.equal(repeatPushCalled, false, 'Already pushed recipient must not re-spam Web Push');
@@ -1338,13 +1364,17 @@ describe('Phase 5: Reliable Emergency SOS Notifications, Web Push & Offline Reco
       } as any
     );
     assert.equal(resolvedEmail, null);
-    assert.match(tokenResolverSql[0]!, /ee\.status NOT IN \('CANCELLED', 'RESOLVED'\)/i);
-    assert.match(tokenResolverSql[0]!, /tc\.can_receive_sos = TRUE/i);
-    assert.match(tokenResolverSql[1]!, /ci\.responded_at IS NOT NULL/i);
-    assert.match(tokenResolverSql[1]!, /ci\.decision = 'ACCEPTED'/i);
-    assert.match(tokenResolverSql[1]!, /LOWER\(ci\.email\) = LOWER\(tc\.email\)/i);
-    assert.match(tokenResolverSql[1]!, /tc\.can_receive_sos = TRUE/i);
-    assert.match(tokenResolverSql[1]!, /ci\.expires_at IS NULL OR ci\.expires_at > NOW\(\)/i);
+    const ackLookupSql = tokenResolverSql.find((s) => s.includes('FROM emergency_event_recipients'));
+    const invLookupSql = tokenResolverSql.find((s) => s.includes('FROM contact_invitations'));
+    assert(ackLookupSql, 'Expected acknowledgement token SQL query');
+    assert(invLookupSql, 'Expected invitation token SQL query');
+    assert.match(ackLookupSql, /ee\.status NOT IN \('CANCELLED', 'RESOLVED'\)/i);
+    assert.match(ackLookupSql, /tc\.can_receive_sos = TRUE/i);
+    assert.match(invLookupSql, /ci\.responded_at IS NOT NULL/i);
+    assert.match(invLookupSql, /ci\.decision = 'ACCEPTED'/i);
+    assert.match(invLookupSql, /LOWER\(ci\.email\) = LOWER\(tc\.email\)/i);
+    assert.match(invLookupSql, /tc\.can_receive_sos = TRUE/i);
+    assert.match(invLookupSql, /ci\.expires_at IS NULL OR ci\.expires_at > NOW\(\)/i);
 
     // 6. Pending alerts SQL explicitly checks eer.acknowledged_at IS NULL
     const pendingSql: string[] = [];
@@ -1354,7 +1384,9 @@ describe('Phase 5: Reliable Emergency SOS Notifications, Web Push & Offline Reco
         return { rows: [] };
       },
     } as any);
-    assert.match(pendingSql[0]!, /eer\.acknowledged_at IS NULL/i);
+    const pendingLookupSql = pendingSql.find((s) => s.includes('FROM emergency_event_recipients'));
+    assert(pendingLookupSql, 'Expected pending SOS SQL query');
+    assert.match(pendingLookupSql, /eer\.acknowledged_at IS NULL/i);
   });
 
   it('suppresses global SOS modal & siren on /emergency-ack and refreshes ackTokens cleanly', () => {
@@ -1519,5 +1551,295 @@ describe('Phase 5: Reliable Emergency SOS Notifications, Web Push & Offline Reco
     assert.equal(status, 'SOCKET_DELIVERED_TO_CONNECTED_SESSION');
     assert.equal(sqlAttemptInserts, 0);
     assert.equal(sqlTokenInserts, 0);
+  });
+
+  it('prevents SOS 500 internal error on pre-016 Neon schema and widens notification status/channel columns in Migration 016', async () => {
+    const sqlPath = path.resolve(
+      __dirname,
+      '../src/db/migrations/016_emergency_push_and_offline_recovery.sql'
+    );
+    const migrationSql = fs.readFileSync(sqlPath, 'utf8');
+    assert.match(migrationSql, /ALTER TABLE emergency_notification_attempts[\s\S]*ALTER COLUMN status TYPE VARCHAR\(48\)/i);
+    assert.match(migrationSql, /ALTER TABLE emergency_recipient_tokens[\s\S]*ALTER COLUMN channel TYPE VARCHAR\(16\)/i);
+
+    const pre016SchemaRows = [
+      { table_name: 'emergency_event_recipients', column_name: 'id', character_maximum_length: null },
+      { table_name: 'emergency_event_recipients', column_name: 'delivery_status', character_maximum_length: 20 },
+      { table_name: 'emergency_event_recipients', column_name: 'sms_delivery_status', character_maximum_length: 25 },
+      { table_name: 'emergency_notification_attempts', column_name: 'status', character_maximum_length: 20 },
+      { table_name: 'emergency_recipient_tokens', column_name: 'channel', character_maximum_length: 10 },
+    ];
+
+    const executedSql: string[] = [];
+    const createdEventRow = {
+      id: EVENT_ID,
+      user_id: OWNER_ID,
+      status: 'CONFIRMATION_PENDING',
+      wants_official_112: false,
+      share_location: false,
+      location_lat: null,
+      location_lng: null,
+      location_accuracy_meters: null,
+      location_label: null,
+      note: 'Test SOS',
+      activated_at: new Date(),
+      dispatched_at: null,
+      cancelled_at: null,
+      resolved_at: null,
+    };
+    const baseRecRow = {
+      id: RECIPIENT_ID,
+      event_id: EVENT_ID,
+      user_id: OWNER_ID,
+      trusted_contact_id: TRUSTED_CONTACT_ID,
+      contact_name: 'Meera',
+      relationship: 'Sister',
+      email: 'meera@example.com',
+      phone_number: '+919811111111',
+      can_view_location_snapshot: false,
+      channel: 'EMAIL',
+      sms_eligible: false,
+      sms_delivery_status: 'NOT_APPLICABLE',
+      sms_attempt_count: 0,
+      sms_last_attempt_at: null,
+      sms_delivered_at: null,
+      sms_provider_message_id: null,
+      sms_last_error: null,
+      delivery_status: 'PENDING',
+      attempt_count: 0,
+      last_attempt_at: null,
+      delivered_at: null,
+      acknowledged_at: null,
+      last_error: null,
+    };
+
+    const pre016Pool = {
+      query: async (sql: string) => {
+        executedSql.push(sql);
+        if (sql.includes('FROM information_schema.columns')) {
+          return { rows: pre016SchemaRows };
+        }
+        if (sql.includes('FROM emergency_events')) {
+          return { rows: [{ ...createdEventRow, status: 'NOTIFICATIONS_QUEUED' }] };
+        }
+        if (sql.includes('FROM emergency_event_recipients')) {
+          assert.doesNotMatch(sql, /\brealtime_delivery_status\b/i);
+          assert.doesNotMatch(sql, /\bexpires_at\b/i);
+          return { rows: [{ ...baseRecRow, delivery_status: 'QUEUED' }] };
+        }
+        return { rows: [] };
+      },
+      connect: async () => ({
+        query: async (sql: string) => {
+          executedSql.push(sql);
+          if (sql.includes('FROM information_schema.columns')) {
+            return { rows: pre016SchemaRows };
+          }
+          if (sql.includes('FROM trusted_contacts')) {
+            return {
+              rows: [
+                {
+                  id: TRUSTED_CONTACT_ID,
+                  contact_name: 'Meera',
+                  relationship: 'Sister',
+                  email: 'meera@example.com',
+                  phone_number: '+919811111111',
+                  email_verified: true,
+                  phone_verified: false,
+                  sms_consent: false,
+                  invitation_status: 'ACCEPTED',
+                  can_receive_sos: true,
+                  can_view_location: false,
+                },
+              ],
+            };
+          }
+          if (sql.includes('FROM emergency_events') && sql.includes('FOR UPDATE')) {
+            return { rows: [createdEventRow] };
+          }
+          if (sql.includes('INSERT INTO emergency_events')) {
+            return { rows: [createdEventRow] };
+          }
+          if (sql.includes('INSERT INTO emergency_event_recipients')) {
+            assert.doesNotMatch(sql, /\brealtime_delivery_status\b/i);
+            assert.doesNotMatch(sql, /\bexpires_at\b/i);
+            return { rows: [baseRecRow] };
+          }
+          if (sql.includes('SELECT count(*) FROM emergency_event_recipients')) {
+            return { rows: [{ count: '1' }] };
+          }
+          if (sql.includes('UPDATE emergency_events')) {
+            return { rows: [{ ...createdEventRow, status: 'NOTIFICATIONS_QUEUED' }] };
+          }
+          if (sql.includes('UPDATE emergency_event_recipients')) {
+            assert.doesNotMatch(sql, /\brealtime_delivery_status\b/i);
+            assert.doesNotMatch(sql, /\bexpires_at\b/i);
+            return { rows: [] };
+          }
+          if (sql.includes('FROM emergency_event_recipients')) {
+            assert.doesNotMatch(sql, /\brealtime_delivery_status\b/i);
+            return { rows: [{ ...baseRecRow, delivery_status: 'QUEUED' }] };
+          }
+          return { rows: [] };
+        },
+        release: () => undefined,
+      }),
+    };
+
+    resetEmergencySchemaCapabilityCache();
+    const caps = await getEmergencySchemaCapabilities(pre016Pool as any);
+    assert.equal(caps.hasRealtimeRecipientColumns, false);
+    assert.equal(caps.hasPushSubscriptionsTable, false);
+    assert.equal(caps.hasWidenedAttemptStatus, false);
+
+    // 1. SOS creation + confirmation + listing succeed on pre-016 Neon without 500 error
+    const created = await createEmergencyEvent(
+      OWNER_ID,
+      {
+        idempotencyKey: 'pre016-key-123456',
+        selectedContactIds: [TRUSTED_CONTACT_ID],
+        wantsOfficial112: false,
+        shareLocation: false,
+        note: 'Test SOS',
+        mode: 'CONFIRMATION_PENDING',
+      },
+      pre016Pool as any,
+      async () => undefined
+    );
+    assert.equal(created.success, true);
+    if (created.success) {
+      assert.equal(created.event.recipients?.[0]?.realtimeDeliveryStatus, 'NOT_APPLICABLE');
+    }
+
+    const confirmed = await confirmEmergencyEvent(
+      OWNER_ID,
+      EVENT_ID,
+      pre016Pool as any,
+      async () => undefined
+    );
+    assert.equal(confirmed.success, true);
+
+    const history = await getEmergencyEventsByUser(OWNER_ID, 10, pre016Pool as any);
+    assert.equal(history.length, 1);
+    assert.equal(history[0]?.recipients?.[0]?.realtimeDeliveryStatus, 'NOT_APPLICABLE');
+    assert.equal(formatRealtimeStatusLabel(history[0]?.recipients?.[0]?.realtimeDeliveryStatus), 'NOT_APPLICABLE');
+
+    // 2. Realtime recovery, pending alerts, and push lookups degrade gracefully on pre-016
+    assert.equal(await expireStaleEmergencyRecipients(pre016Pool as any), 0);
+    assert.deepEqual(await claimDueRealtimeRecipients(10, pre016Pool as any), []);
+    assert.deepEqual(await getPendingSosAlertsForRecipientEmail('meera@example.com', pre016Pool as any), []);
+    assert.deepEqual(
+      await listActiveSubscriptionsForOwner({ userId: CONTACT_USER_ID }, pre016Pool as any),
+      []
+    );
+    assert.deepEqual(
+      await getActivePushSubscriptionsForRecipientEmail('meera@example.com', pre016Pool as any),
+      []
+    );
+
+    await assert.rejects(
+      () =>
+        upsertPushSubscription(
+          {
+            userId: CONTACT_USER_ID,
+            contactEmail: 'meera@example.com',
+            endpoint: 'https://push.example/device',
+            p256dhKey: 'p256_valid_key_123',
+            authSecret: 'auth_valid_key_123',
+          },
+          pre016Pool as any
+        ),
+      (err: unknown) => err instanceof PushSchemaPendingError && err.statusCode === 503
+    );
+
+    const rtPre016 = await deliverRealtimeChannelsForRecipient({
+      eventId: EVENT_ID,
+      ownerUserId: OWNER_ID,
+      requesterName: 'Ananya',
+      requesterPhone: null,
+      activatedAtIso: new Date().toISOString(),
+      note: null,
+      shareLocation: false,
+      locationLat: null,
+      locationLng: null,
+      locationAccuracyMeters: null,
+      locationLabel: null,
+      recipient: {
+        id: RECIPIENT_ID,
+        email: 'meera@example.com',
+        contact_name: 'Meera',
+        can_view_location_snapshot: false,
+      },
+      deps: {
+        getSchemaCapabilitiesFn: async () => caps,
+      },
+    });
+    assert.equal(rtPre016.finalStatus, 'NOT_APPLICABLE');
+
+    // 3. Even if 016 columns exist while status VARCHAR(20) wasn't widened, 37-char attempt insert is guarded safely
+    let attemptInsertHit = false;
+    const unWidenedPool = {
+      query: async (sql: string) => {
+        if (sql.includes('FROM information_schema.columns')) {
+          return {
+            rows: [
+              ...pre016SchemaRows,
+              { table_name: 'emergency_event_recipients', column_name: 'realtime_delivery_status', character_maximum_length: 48 },
+              { table_name: 'emergency_event_recipients', column_name: 'realtime_attempt_count', character_maximum_length: null },
+              { table_name: 'emergency_event_recipients', column_name: 'realtime_max_attempts', character_maximum_length: null },
+              { table_name: 'emergency_event_recipients', column_name: 'realtime_next_retry_at', character_maximum_length: null },
+              { table_name: 'emergency_event_recipients', column_name: 'realtime_last_attempt_at', character_maximum_length: null },
+              { table_name: 'emergency_event_recipients', column_name: 'push_sent_at', character_maximum_length: null },
+              { table_name: 'emergency_event_recipients', column_name: 'socket_delivered_at', character_maximum_length: null },
+              { table_name: 'emergency_event_recipients', column_name: 'acknowledged_by_user_id', character_maximum_length: null },
+              { table_name: 'emergency_event_recipients', column_name: 'realtime_last_error', character_maximum_length: null },
+              { table_name: 'emergency_event_recipients', column_name: 'expires_at', character_maximum_length: null },
+            ],
+          };
+        }
+        return { rows: [] };
+      },
+      connect: async () => ({
+        query: async (sql: string) => {
+          if (sql.includes('FROM information_schema.columns')) {
+            return {
+              rows: [
+                ...pre016SchemaRows,
+                { table_name: 'emergency_event_recipients', column_name: 'realtime_delivery_status', character_maximum_length: 48 },
+                { table_name: 'emergency_event_recipients', column_name: 'realtime_attempt_count', character_maximum_length: null },
+                { table_name: 'emergency_event_recipients', column_name: 'realtime_max_attempts', character_maximum_length: null },
+                { table_name: 'emergency_event_recipients', column_name: 'realtime_next_retry_at', character_maximum_length: null },
+                { table_name: 'emergency_event_recipients', column_name: 'realtime_last_attempt_at', character_maximum_length: null },
+                { table_name: 'emergency_event_recipients', column_name: 'push_sent_at', character_maximum_length: null },
+                { table_name: 'emergency_event_recipients', column_name: 'socket_delivered_at', character_maximum_length: null },
+                { table_name: 'emergency_event_recipients', column_name: 'acknowledged_by_user_id', character_maximum_length: null },
+                { table_name: 'emergency_event_recipients', column_name: 'realtime_last_error', character_maximum_length: null },
+                { table_name: 'emergency_event_recipients', column_name: 'expires_at', character_maximum_length: null },
+              ],
+            };
+          }
+          if (sql.includes('INSERT INTO emergency_notification_attempts')) {
+            attemptInsertHit = true;
+          }
+          if (sql.includes('UPDATE emergency_event_recipients')) {
+            return { rows: [{ realtime_delivery_status: 'SOCKET_DELIVERED_TO_CONNECTED_SESSION' }] };
+          }
+          return { rows: [] };
+        },
+        release: () => undefined,
+      }),
+    };
+    const safeStatus = await recordRealtimeAttemptOutcome(
+      {
+        recipientId: RECIPIENT_ID,
+        eventId: EVENT_ID,
+        channel: 'SOCKET',
+        attemptNumber: 1,
+        outcome: 'SOCKET_DELIVERED_TO_CONNECTED_SESSION',
+      },
+      unWidenedPool as any
+    );
+    assert.equal(safeStatus, 'SOCKET_DELIVERED_TO_CONNECTED_SESSION');
+    assert.equal(attemptInsertHit, false, 'Must not insert 37-char status into un-widened VARCHAR(20) column');
   });
 });
