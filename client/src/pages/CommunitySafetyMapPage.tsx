@@ -462,12 +462,10 @@ export const CommunitySafetyMapPage: React.FC = () => {
       lat: number,
       lng: number,
       forceRefresh = false,
-      radiusOverride?: number,
-      categoryOverride?: OsmSafetyFacilityKind | 'ALL'
+      radiusOverride?: number
     ) => {
       const targetRadius = radiusOverride ?? facilityRadiusMeters;
-      const targetCategory = categoryOverride ?? facilityCategoryFilter;
-      const gridKey = `${lat.toFixed(2)}:${lng.toFixed(2)}:${targetRadius}:${targetCategory}`;
+      const gridKey = `${lat.toFixed(2)}:${lng.toFixed(2)}:${targetRadius}:ALL`;
       setFacilityAnchor({ lat, lng });
 
       const localCached = clientFacilityCacheRef.current.get(gridKey);
@@ -491,7 +489,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
         lng,
         targetRadius,
         forceRefresh,
-        targetCategory
+        'ALL'
       );
       setIsLoadingFacilities(false);
 
@@ -569,19 +567,13 @@ export const CommunitySafetyMapPage: React.FC = () => {
       .catch(() => undefined);
   }, [loadFacilitiesAround, panOrFlyTo]);
 
-  // Trigger place reload when user adjusts radius or facility category around an anchored location
+  // Trigger place reload when distance radius changes around an anchored location (category filters filter locally cleanly)
   useEffect(() => {
     if (!showFacilitiesLayer) return;
     const target = userLocation || facilityAnchor;
     if (!target) return;
-    void loadFacilitiesAround(
-      target.lat,
-      target.lng,
-      false,
-      facilityRadiusMeters,
-      facilityCategoryFilter
-    );
-  }, [facilityCategoryFilter, facilityRadiusMeters, showFacilitiesLayer]);
+    void loadFacilitiesAround(target.lat, target.lng, false, facilityRadiusMeters);
+  }, [facilityRadiusMeters, showFacilitiesLayer, loadFacilitiesAround]);
 
   const handleToggleFacilitiesLayer = () => {
     const next = !showFacilitiesLayer;

@@ -64,12 +64,12 @@ const FACILITY_CACHE_TTL_MS = 20 * 60 * 1000;
 const FACILITY_STALE_TTL_MS = 6 * 60 * 60 * 1000;
 const GEOCODE_CACHE_TTL_MS = 15 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 250;
-const OVERPASS_COOLDOWN_MS = 45 * 1000;
+const OVERPASS_COOLDOWN_MS = 15 * 1000;
 
 const OVERPASS_MIRRORS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass-api.de/api/interpreter',
 ];
 
 const facilityCache = new Map<string, FacilityCacheEntry>();
@@ -277,7 +277,7 @@ export const parseOverpassElements = (
     });
   }
 
-  return deduped.sort((a, b) => a.distanceMeters - b.distanceMeters).slice(0, 160);
+  return deduped.sort((a, b) => a.distanceMeters - b.distanceMeters).slice(0, 220);
 };
 
 const buildCategoryOverpassClauses = (
@@ -298,8 +298,11 @@ const buildCategoryOverpassClauses = (
       `way["amenity"="police"](around:${radius},${lat},${lng});`,
     ],
     HOSPITAL: [
-      `node["amenity"~"^(hospital|clinic|doctors)$"](around:${radius},${lat},${lng});`,
-      `way["amenity"~"^(hospital|clinic)$"](around:${radius},${lat},${lng});`,
+      `node["amenity"="hospital"](around:${radius},${lat},${lng});`,
+      `node["amenity"="clinic"](around:${radius},${lat},${lng});`,
+      `node["amenity"="doctors"](around:${radius},${lat},${lng});`,
+      `way["amenity"="hospital"](around:${radius},${lat},${lng});`,
+      `way["amenity"="clinic"](around:${radius},${lat},${lng});`,
     ],
     PHARMACY: [
       `node["amenity"="pharmacy"](around:${radius},${lat},${lng});`,
@@ -310,7 +313,9 @@ const buildCategoryOverpassClauses = (
       `way["amenity"="toilets"](around:${radius},${lat},${lng});`,
     ],
     TRANSIT_RAIL: [
-      `node["railway"~"^(station|halt|subway_entrance)$"](around:${radius},${lat},${lng});`,
+      `node["railway"="station"](around:${radius},${lat},${lng});`,
+      `node["railway"="halt"](around:${radius},${lat},${lng});`,
+      `node["railway"="subway_entrance"](around:${radius},${lat},${lng});`,
       `way["railway"="station"](around:${radius},${lat},${lng});`,
       `node["station"="subway"](around:${radius},${lat},${lng});`,
     ],
@@ -319,8 +324,11 @@ const buildCategoryOverpassClauses = (
       `way["amenity"="fuel"](around:${radius},${lat},${lng});`,
     ],
     PUBLIC_BUILDING: [
-      `node["amenity"~"^(townhall|community_centre|library|courthouse|post_office)$"](around:${radius},${lat},${lng});`,
-      `way["amenity"~"^(townhall|community_centre|library|courthouse|post_office)$"](around:${radius},${lat},${lng});`,
+      `node["amenity"="townhall"](around:${radius},${lat},${lng});`,
+      `node["amenity"="community_centre"](around:${radius},${lat},${lng});`,
+      `node["amenity"="library"](around:${radius},${lat},${lng});`,
+      `node["amenity"="courthouse"](around:${radius},${lat},${lng});`,
+      `node["amenity"="post_office"](around:${radius},${lat},${lng});`,
       `node["office"="government"](around:${radius},${lat},${lng});`,
     ],
   };
@@ -330,7 +338,7 @@ const buildCategoryOverpassClauses = (
       ? Object.values(blocks).flat()
       : blocks[category] ?? [];
 
-  return `[out:json][timeout:10];\n(\n  ${lines.join('\n  ')}\n);\nout center 180;`;
+  return `[out:json][timeout:10];\n(\n  ${lines.join('\n  ')}\n);\nout center 220;`;
 };
 
 /**
@@ -348,8 +356,10 @@ export const lookupOsmSafetyFacilities = async (params: {
   const radius = Math.min(Math.max(Math.round(params.radius) || 2000, 300), 5000);
   const category = params.category ?? 'ALL';
   const key = buildFacilityCacheKey(params.lat, params.lng, radius, category);
+  const allKey = buildFacilityCacheKey(params.lat, params.lng, radius, 'ALL');
   const now = Date.now();
   const cachedEntry = facilityCache.get(key);
+  const cachedAllEntry = category !== 'ALL' ? facilityCache.get(allKey) : undefined;
 
   if (!params.forceRefresh && cachedEntry && now - cachedEntry.storedAt < FACILITY_CACHE_TTL_MS) {
     return {
@@ -363,6 +373,27 @@ export const lookupOsmSafetyFacilities = async (params: {
         ...f,
         distanceMeters: Math.round(haversineOsmMeters(params.lat, params.lng, f.lat, f.lng)),
       })),
+    };
+  }
+
+  if (
+    !params.forceRefresh &&
+    cachedAllEntry &&
+    now - cachedAllEntry.storedAt < FACILITY_CACHE_TTL_MS
+  ) {
+    return {
+      available: true,
+      cached: true,
+      stale: false,
+      retryable: false,
+      source: 'OpenStreetMap Overpass (Cached)',
+      fetchedAt: new Date(cachedAllEntry.storedAt).toISOString(),
+      facilities: cachedAllEntry.facilities
+        .filter((f) => f.kind === category)
+        .map((f) => ({
+          ...f,
+          distanceMeters: Math.round(haversineOsmMeters(params.lat, params.lng, f.lat, f.lng)),
+        })),
     };
   }
 
@@ -417,12 +448,13 @@ export const lookupOsmSafetyFacilities = async (params: {
           {
             method: 'POST',
             headers: {
+              Accept: 'application/json',
               'Content-Type': 'application/x-www-form-urlencoded',
               'User-Agent': 'AbhayaSakhi-SafetyPlatform/1.0 (+https://abhayasakhi.onrender.com)',
             },
             body: `data=${encodeURIComponent(overpassQuery)}`,
           },
-          7500
+          14000
         );
 
         if (!upstream.ok) {
