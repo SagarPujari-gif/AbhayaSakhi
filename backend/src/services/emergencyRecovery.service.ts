@@ -5,6 +5,7 @@ import {
   expireStaleEmergencyRecipients,
 } from '../models/emergency.model';
 import { findUserById } from '../models/user.model';
+import { expireStaleNearbyHelpRequests } from '../models/nearbyHelpers.model';
 import { getTrustedContactById } from '../models/workspace.model';
 import {
   deliverRealtimeChannelsForRecipient,
@@ -42,6 +43,7 @@ export const executeEmergencyRecoverySweep = async (deps?: {
   const recoverOrphanedFn = deps?.recoverOrphanedChannelsFn ?? recoverCrashOrphanedChannels;
 
   const expiredCount = await expireFn();
+  await expireStaleNearbyHelpRequests().catch(() => 0);
   const orphanedChannelsRecoveredCount = await recoverOrphanedFn();
   const dueList = await claimFn();
 

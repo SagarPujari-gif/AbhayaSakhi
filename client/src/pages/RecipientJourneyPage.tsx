@@ -203,7 +203,19 @@ export const RecipientJourneyPage: React.FC = () => {
       setErrorMessage(payload?.message || 'Access to this journey was revoked by the owner.');
     });
 
+    const fallbackPoller = window.setInterval(() => {
+      void getRecipientJourneyViewApi(token).then((res) => {
+        if (res.success) {
+          setView(res.data);
+        } else if (res.error.toLowerCase().includes('revoked')) {
+          setView(null);
+          setErrorMessage(res.error);
+        }
+      });
+    }, 15000);
+
     return () => {
+      window.clearInterval(fallbackPoller);
       socket.disconnect();
     };
   }, [token, view?.journeyId, view?.status]);

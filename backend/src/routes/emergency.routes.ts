@@ -8,6 +8,8 @@ import {
   postConfirmEmergencyEvent,
   postCancelEmergencyEvent,
   postResolveEmergencyEvent,
+  postUpdateEmergencyLocation,
+  postStopEmergencyLocation,
   getEmergencyEvents,
   getEmergencyEventById,
   getEmergencyEventRecipients,
@@ -89,6 +91,8 @@ router.get('/events/:id', getEmergencyEventById);
 router.post('/events/:id/confirm', sosCreateLimiter, postConfirmEmergencyEvent);
 router.post('/events/:id/cancel', postCancelEmergencyEvent);
 router.post('/events/:id/resolve', postResolveEmergencyEvent);
+router.post('/events/:id/location', postUpdateEmergencyLocation);
+router.post('/events/:id/location/stop', postStopEmergencyLocation);
 router.get('/events/:id/recipients', getEmergencyEventRecipients);
 router.post('/events/:id/recipients/:recipientId/retry', retryLimiter, postRetryRecipientNotification);
 

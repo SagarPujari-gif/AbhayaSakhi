@@ -2,6 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   Bell,
+  HandHeart,
   LayoutDashboard,
   Map,
   Navigation,
@@ -15,6 +16,7 @@ const WORKSPACE_LINKS = [
   { to: '/journey-guardian', label: 'Journey Guardian', icon: Navigation },
   { to: '/trusted-contacts', label: 'Trusted Contacts', icon: Users },
   { to: '/emergency-support', label: 'Emergency Support', icon: Bell, emergency: true },
+  { to: '/nearby-help', label: 'Nearby Help (1 km)', icon: HandHeart },
   { to: '/safety-map', label: 'Safety Map', icon: Map },
   { to: '/profile', label: 'Profile', icon: UserIcon },
   { to: '/privacy', label: 'Privacy Settings', icon: Shield },

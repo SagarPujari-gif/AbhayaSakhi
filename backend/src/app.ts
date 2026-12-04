@@ -17,6 +17,7 @@ import invitationRoutes from './routes/invitation.routes';
 import emergencyRoutes from './routes/emergency.routes';
 import journeyRoutes from './routes/journey.routes';
 import safetyMapRoutes from './routes/safetyMap.routes';
+import nearbyHelpersRoutes from './routes/nearbyHelpers.routes';
 import { createCsrfProtection } from './middlewares/csrf.middleware';
 import { notFoundHandler, errorHandler } from './middlewares/error.middleware';
 
@@ -111,6 +112,7 @@ export const createApp = (options?: CreateAppOptions): Application => {
   app.use('/api/workspace', workspaceRoutes);
   app.use('/api/contact-invitations', invitationRoutes);
   app.use('/api/emergency', emergencyRoutes);
+  app.use('/api/nearby-help', nearbyHelpersRoutes);
   app.use('/api/journeys', journeyRoutes);
   app.use('/api/safety-map', safetyMapRoutes);
   app.use('/api/admin', adminRoutes);

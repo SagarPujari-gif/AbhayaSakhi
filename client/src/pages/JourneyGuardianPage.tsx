@@ -1274,19 +1274,38 @@ export const JourneyGuardianPage: React.FC = () => {
           />
 
           {/* Privacy & Location Consent */}
-          <div className="p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] space-y-2 text-xs">
-            <p className="font-semibold text-[#202B2B]">Location &amp; Escalation Consent</p>
-            <label className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={shareLocationConsent}
-                onChange={(e) => setShareLocationConsent(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#116B68]"
-              />
-              <span>
-                Share live browser GPS coordinates with selected recipients who have Location permission
-              </span>
-            </label>
+          <div className="p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] space-y-2.5 text-xs">
+            <p className="font-semibold text-[#202B2B]">Explicit Location &amp; Escalation Consent</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setShareLocationConsent(true)}
+                className={`text-left p-2.5 rounded-lg border transition-colors ${
+                  shareLocationConsent
+                    ? 'bg-[#F0FDFA] border-[#116B68] text-[#116B68]'
+                    : 'bg-white border-[#DCE3E2] text-[#202B2B]'
+                }`}
+              >
+                <span className="font-semibold block">Share live GPS location</span>
+                <span className="text-[11px] text-[#697575] block mt-0.5">
+                  Updates only permitted selected contacts while LIVE.
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShareLocationConsent(false)}
+                className={`text-left p-2.5 rounded-lg border transition-colors ${
+                  !shareLocationConsent
+                    ? 'bg-[#EDF2F1] border-[#475569] text-[#202B2B]'
+                    : 'bg-white border-[#DCE3E2] text-[#697575]'
+                }`}
+              >
+                <span className="font-semibold block">Do not share GPS location</span>
+                <span className="text-[11px] text-[#697575] block mt-0.5">
+                  Send check-in &amp; ETA status updates only.
+                </span>
+              </button>
+            </div>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"

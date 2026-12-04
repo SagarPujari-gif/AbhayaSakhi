@@ -4,10 +4,14 @@ import {
   Bell,
   CheckCircle2,
   Clock,
+  HandHeart,
   History,
+  LocateFixed,
   MapPin,
+  MapPinOff,
   PhoneCall,
   RefreshCw,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Users,
@@ -15,18 +19,25 @@ import {
 } from 'lucide-react';
 import {
   cancelEmergencyEventApi,
+  cancelNearbyHelpRequestApi,
   confirmEmergencyEventApi,
   createEmergencyEventApi,
+  createNearbyHelpRequestApi,
   getEligibleEmergencyContactsApi,
   getEmergencyEventByIdApi,
   getEmergencyEventsApi,
+  getOwnerNearbyHelpByEventApi,
+  postNearbyHelpMessageApi,
   resolveEmergencyEventApi,
   retryEmergencyRecipientApi,
+  stopEmergencyLocationApi,
+  updateEmergencyLocationApi,
 } from '../services/api';
 import type {
   EligibleContact,
   EmergencyEvent,
   IneligibleContact,
+  NearbyHelpRequestOwnerView,
   SmsProviderStatus,
 } from '../types/auth';
 import {
@@ -39,7 +50,9 @@ import {
 } from '../utils/emergencyStatus';
 import { useEmergencyAlerts } from '../context/EmergencyAlertContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useHighAccuracyGps, type GpsFixReading } from '../hooks/useHighAccuracyGps';
 import { WorkspaceNav } from '../components/layout/WorkspaceNav';
+import { PushNotificationCard } from '../components/safety/PushNotificationCard';
 import {
   Button,
   Card,
@@ -72,8 +85,9 @@ export const EmergencySupportPage: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [wantsOfficial112, setWantsOfficial112] = useState(false);
 
-  // Explicit optional location state
-  const [shareLocation, setShareLocation] = useState(false);
+  // Explicit required two-option location consent
+  const [locationChoice, setLocationChoice] = useState<'SHARE' | 'DO_NOT_SHARE' | null>(null);
+  const shareLocation = locationChoice === 'SHARE';
   const [locationCoords, setLocationCoords] = useState<{
     lat: number;
     lng: number;
@@ -82,6 +96,18 @@ export const EmergencySupportPage: React.FC = () => {
   const [locationStatusMsg, setLocationStatusMsg] = useState<string | null>(null);
   const [isLocating, setIsLocating] = useState(false);
   const [sosNote, setSosNote] = useState('');
+
+  // Optional Nearby Verified Helpers (within 1 km) request consent state
+  const [requestNearbyHelpers, setRequestNearbyHelpers] = useState(false);
+  const [nearbyConsentAccepted, setNearbyConsentAccepted] = useState(false);
+  const [shareOwnerNameWithHelper, setShareOwnerNameWithHelper] = useState(true);
+  const [shareOwnerPhoneWithHelper, setShareOwnerPhoneWithHelper] = useState(false);
+  const [sharePreciseLocWithHelper, setSharePreciseLocWithHelper] = useState(true);
+  const [nearbyHelpRequest, setNearbyHelpRequest] = useState<NearbyHelpRequestOwnerView | null>(null);
+  const [isTriggeringNearby, setIsTriggeringNearby] = useState(false);
+  const [isCancellingNearby, setIsCancellingNearby] = useState(false);
+  const [helperChatInput, setHelperChatInput] = useState('');
+  const [isSendingHelperMsg, setIsSendingHelperMsg] = useState(false);
 
   // Event & history state
   const [activeEvent, setActiveEvent] = useState<EmergencyEvent | null>(null);
@@ -94,6 +120,7 @@ export const EmergencySupportPage: React.FC = () => {
   const [isActivating, setIsActivating] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
+  const [isStoppingLocation, setIsStoppingLocation] = useState(false);
   const [notifyOnResolve, setNotifyOnResolve] = useState(true);
   const [retryingRecipientId, setRetryingRecipientId] = useState<string | null>(null);
   const [unknownRetryTarget, setUnknownRetryTarget] = useState<{
@@ -103,11 +130,34 @@ export const EmergencySupportPage: React.FC = () => {
     email: string;
   } | null>(null);
 
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const activationKeyRef = useRef<string | null>(null);
-  const { subscribeRecipientStatus } = useEmergencyAlerts();
+  const lastSosLocSentRef = useRef<{ lat: number; lng: number; ts: number } | null>(null);
+  const pendingNearbyConfigRef = useRef<{
+    enabled: boolean;
+    consentAccepted: boolean;
+    shareOwnerName: boolean;
+    shareOwnerPhone: boolean;
+    sharePreciseLocationAfterAccept: boolean;
+  } | null>(null);
+  const { subscribeRecipientStatus, subscribeSosCleared, subscribeNearbyHelpUpdates } =
+    useEmergencyAlerts();
+
+  useEffect(() => {
+    const onOn = () => setIsOnline(true);
+    const onOff = () => setIsOnline(false);
+    window.addEventListener('online', onOn);
+    window.addEventListener('offline', onOff);
+    return () => {
+      window.removeEventListener('online', onOn);
+      window.removeEventListener('offline', onOff);
+    };
+  }, []);
 
   const loadWorkspace = useCallback(async () => {
     setIsLoading(true);
@@ -127,8 +177,11 @@ export const EmergencySupportPage: React.FC = () => {
       if (liveEvent && liveEvent.status === 'CONFIRMATION_PENDING') {
         setPendingCountdownEventId(liveEvent.id);
         setCountdownSeconds(COUNTDOWN_SECONDS);
+        setActiveEvent(null);
+        setNearbyHelpRequest(null);
       } else {
         setActiveEvent(liveEvent);
+        setNearbyHelpRequest(eligRes.data.nearbyHelpRequest ?? null);
       }
     } else {
       setErrorMessage(eligRes.error);
@@ -174,7 +227,12 @@ export const EmergencySupportPage: React.FC = () => {
     return subscribeRecipientStatus((payload) => {
       if (activeEvent && payload.eventId === activeEvent.id) {
         void getEmergencyEventByIdApi(activeEvent.id).then((res) => {
-          if (res.success) setActiveEvent(res.data.event);
+          if (res.success) {
+            setActiveEvent(res.data.event);
+            if (res.data.nearbyHelpRequest !== undefined) {
+              setNearbyHelpRequest(res.data.nearbyHelpRequest);
+            }
+          }
         });
       }
       void getEmergencyEventsApi().then((histRes) => {
@@ -182,6 +240,76 @@ export const EmergencySupportPage: React.FC = () => {
       });
     });
   }, [activeEvent, subscribeRecipientStatus]);
+
+  // Refresh if resolved or cancelled from another tab
+  useEffect(() => {
+    return subscribeSosCleared((payload) => {
+      if (activeEvent && payload.eventId === activeEvent.id && (payload.reason === 'RESOLVED' || payload.reason === 'CANCELLED')) {
+        setActiveEvent(null);
+        setNearbyHelpRequest(null);
+        void getEmergencyEventsApi().then((histRes) => {
+          if (histRes.success) setHistory(histRes.data);
+        });
+      }
+    });
+  }, [activeEvent, subscribeSosCleared]);
+
+  // Refresh nearby helper acceptance & coordination messages in real time
+  useEffect(() => {
+    return subscribeNearbyHelpUpdates((eventName, payload) => {
+      if (!activeEvent) return;
+      if (payload?.eventId && payload.eventId !== activeEvent.id) return;
+      if (eventName === 'nearby-help:accepted' || eventName === 'nearby-help:message' || eventName === 'nearby-help:cleared') {
+        void getOwnerNearbyHelpByEventApi(activeEvent.id).then((res) => {
+          if (res.success) setNearbyHelpRequest(res.data);
+        });
+      }
+    });
+  }, [activeEvent, subscribeNearbyHelpUpdates]);
+
+  // Live high-accuracy GPS tracking while Active Emergency has LIVE location sharing enabled
+  const sosSharingLive =
+    Boolean(activeEvent) &&
+    activeEvent!.status !== 'CONFIRMATION_PENDING' &&
+    activeEvent!.status !== 'RESOLVED' &&
+    activeEvent!.status !== 'CANCELLED' &&
+    Boolean(activeEvent!.shareLocation) &&
+    activeEvent!.locationSharingState !== 'STOPPED';
+
+  const {
+    gpsState: sosGpsState,
+    gpsMessage: sosGpsMessage,
+    retryGps: retrySosGps,
+  } = useHighAccuracyGps({
+    journeyId: sosSharingLive ? activeEvent!.id : null,
+    sharingState: sosSharingLive ? 'LIVE' : activeEvent?.locationSharingState === 'STOPPED' ? 'STOPPED' : 'OFF',
+    shareLocation: sosSharingLive,
+    isOnline,
+    onValidFix: (fix: GpsFixReading, forceImmediate: boolean) => {
+      if (!activeEvent || !sosSharingLive) return;
+      const prev = lastSosLocSentRef.current;
+      if (!forceImmediate && prev && fix.capturedAtMs - prev.ts < 10000) {
+        const dLat = (fix.lat - prev.lat) * 111320;
+        const dLng = (fix.lng - prev.lng) * 111320;
+        if (Math.hypot(dLat, dLng) < 15) return;
+      }
+      lastSosLocSentRef.current = { lat: fix.lat, lng: fix.lng, ts: fix.capturedAtMs };
+      void updateEmergencyLocationApi(activeEvent.id, {
+        lat: fix.lat,
+        lng: fix.lng,
+        accuracyMeters: fix.accuracyMeters,
+        clientTimestamp: fix.clientTimestamp,
+      }).then((res) => {
+        if (res.success && !res.data.deduplicated) {
+          setActiveEvent((cur) =>
+            cur && cur.id === res.data.event.id
+              ? { ...cur, ...res.data.event, recipients: cur.recipients }
+              : cur
+          );
+        }
+      });
+    },
+  });
 
   const handleConfirmDispatch = useCallback(async (eventId: string) => {
     setIsActivating(true);
@@ -193,14 +321,41 @@ export const EmergencySupportPage: React.FC = () => {
 
     if (res.success) {
       setActiveEvent(res.data);
+      let extraMsg = '';
+      const cfg = pendingNearbyConfigRef.current;
+      pendingNearbyConfigRef.current = null;
+      if (
+        cfg?.enabled &&
+        cfg.consentAccepted &&
+        res.data.locationLat !== null &&
+        res.data.locationLng !== null
+      ) {
+        const helpRes = await createNearbyHelpRequestApi({
+          eventId: res.data.id,
+          lat: res.data.locationLat,
+          lng: res.data.locationLng,
+          accuracyMeters: res.data.locationAccuracyMeters,
+          shareOwnerName: cfg.shareOwnerName,
+          shareOwnerPhone: cfg.shareOwnerPhone,
+          sharePreciseLocationAfterAccept: cfg.sharePreciseLocationAfterAccept,
+          consentAccepted: true,
+        });
+        if (helpRes.success) {
+          setNearbyHelpRequest(helpRes.data.request);
+          extraMsg = ` ${helpRes.message || ''}`;
+        } else {
+          extraMsg = ` (Nearby helpers: ${helpRes.error})`;
+        }
+      }
       setSuccessMessage(
-        (res.data.recipients?.length ?? 0) > 0
-          ? `Emergency SOS confirmed. Email notifications queued for ${res.data.recipients?.length} selected contact(s).`
-          : '112 dial workflow active. Tap Call 112 below to place the official call.'
+        ((res.data.recipients?.length ?? 0) > 0
+          ? `Emergency SOS confirmed. Alerts queued for ${res.data.recipients?.length} selected contact(s).`
+          : '112 dial workflow active. Tap Call 112 below to place the official call.') + extraMsg
       );
       const histRes = await getEmergencyEventsApi();
       if (histRes.success) setHistory(histRes.data);
     } else {
+      pendingNearbyConfigRef.current = null;
       setErrorMessage(res.error);
     }
   }, []);
@@ -226,26 +381,26 @@ export const EmergencySupportPage: React.FC = () => {
     );
   };
 
-  const handleToggleLocationConsent = () => {
-    const next = !shareLocation;
-    setShareLocation(next);
+  const handleSelectLocationChoice = (choice: 'SHARE' | 'DO_NOT_SHARE') => {
+    setLocationChoice(choice);
 
-    if (!next) {
+    if (choice === 'DO_NOT_SHARE') {
       setLocationCoords(null);
-      setLocationStatusMsg('Location sharing turned off. Alerts will not include GPS coordinates.');
+      setRequestNearbyHelpers(false);
+      setLocationStatusMsg('Live location sharing is OFF. Your SOS will not include GPS coordinates.');
       return;
     }
 
     if (!navigator.geolocation) {
       setLocationCoords(null);
       setLocationStatusMsg(
-        'Browser geolocation is unavailable on this device. You may continue SOS without coordinates.'
+        'Browser geolocation is unavailable on this device. You can still send SOS without pretending location is shared.'
       );
       return;
     }
 
     setIsLocating(true);
-    setLocationStatusMsg('Requesting browser location permission...');
+    setLocationStatusMsg('Requesting browser GPS permission...');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setIsLocating(false);
@@ -255,17 +410,17 @@ export const EmergencySupportPage: React.FC = () => {
           accuracy: Math.round(pos.coords.accuracy),
         });
         setLocationStatusMsg(
-          `Captured real device coordinates (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)} • ±${Math.round(pos.coords.accuracy)}m).`
+          `GPS permission granted (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)} • ±${Math.round(pos.coords.accuracy)}m). Live updates will run while SOS stays active.`
         );
       },
       (err) => {
         setIsLocating(false);
         setLocationCoords(null);
         setLocationStatusMsg(
-          `Location permission denied or unavailable (${err.message}). Your SOS can still activate without coordinates.`
+          `Location permission denied or unavailable (${err.message}). SOS can still be activated without coordinates.`
         );
       },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
     );
   };
 
@@ -274,6 +429,13 @@ export const EmergencySupportPage: React.FC = () => {
     setErrorMessage(null);
     setSuccessMessage(null);
 
+    if (locationChoice === null) {
+      setErrorMessage(
+        'Please explicitly choose "Share my live location" OR "Do not share my location" before activating Emergency SOS.'
+      );
+      return;
+    }
+
     if (selectedIds.length === 0 && !wantsOfficial112) {
       setErrorMessage(
         'Select at least one verified, consenting trusted contact OR check "I want to contact official emergency services (112)".'
@@ -281,9 +443,28 @@ export const EmergencySupportPage: React.FC = () => {
       return;
     }
 
+    if (requestNearbyHelpers && (!nearbyConsentAccepted || !locationCoords)) {
+      setErrorMessage(
+        !locationCoords
+          ? 'Nearby Verified Helpers (1 km) requires an active browser GPS position. Capture GPS under "Share my live location" or uncheck Nearby Verified Helpers.'
+          : 'Confirm explicit consent to share a coarse 1 km help request with verified nearby helpers.'
+      );
+      return;
+    }
+
     if (!activationKeyRef.current) {
       activationKeyRef.current = generateIdempotencyKey();
     }
+
+    pendingNearbyConfigRef.current = requestNearbyHelpers
+      ? {
+          enabled: true,
+          consentAccepted: nearbyConsentAccepted,
+          shareOwnerName: shareOwnerNameWithHelper,
+          shareOwnerPhone: shareOwnerPhoneWithHelper,
+          sharePreciseLocationAfterAccept: sharePreciseLocWithHelper,
+        }
+      : null;
 
     setIsActivating(true);
     const res = await createEmergencyEventApi({
@@ -314,6 +495,7 @@ export const EmergencySupportPage: React.FC = () => {
       if (histRes.success) setHistory(histRes.data);
     } else {
       activationKeyRef.current = null;
+      pendingNearbyConfigRef.current = null;
       setErrorMessage(res.error);
     }
   };
@@ -326,6 +508,7 @@ export const EmergencySupportPage: React.FC = () => {
     setCountdownSeconds(null);
     setPendingCountdownEventId(null);
     activationKeyRef.current = null;
+    pendingNearbyConfigRef.current = null;
 
     if (res.success) {
       setSuccessMessage(
@@ -333,6 +516,80 @@ export const EmergencySupportPage: React.FC = () => {
       );
       const histRes = await getEmergencyEventsApi();
       if (histRes.success) setHistory(histRes.data);
+    } else {
+      setErrorMessage(res.error);
+    }
+  };
+
+  const handleStopSosLocation = async () => {
+    if (!activeEvent || isStoppingLocation) return;
+    setIsStoppingLocation(true);
+    setErrorMessage(null);
+    const res = await stopEmergencyLocationApi(activeEvent.id);
+    setIsStoppingLocation(false);
+    if (res.success) {
+      lastSosLocSentRef.current = null;
+      setActiveEvent((cur) =>
+        cur ? { ...cur, ...res.data, recipients: cur.recipients } : cur
+      );
+      setSuccessMessage(
+        res.message || 'Live SOS location sharing stopped. Recipients can no longer see live updates.'
+      );
+    } else {
+      setErrorMessage(res.error);
+    }
+  };
+
+  const handleRequestNearbyHelpFromActive = async () => {
+    if (!activeEvent || isTriggeringNearby) return;
+    if (activeEvent.locationLat === null || activeEvent.locationLng === null) {
+      setErrorMessage('Live GPS coordinates must be active before requesting nearby verified helpers within 1 km.');
+      return;
+    }
+    setIsTriggeringNearby(true);
+    setErrorMessage(null);
+    const res = await createNearbyHelpRequestApi({
+      eventId: activeEvent.id,
+      lat: activeEvent.locationLat,
+      lng: activeEvent.locationLng,
+      accuracyMeters: activeEvent.locationAccuracyMeters,
+      shareOwnerName: shareOwnerNameWithHelper,
+      shareOwnerPhone: shareOwnerPhoneWithHelper,
+      sharePreciseLocationAfterAccept: sharePreciseLocWithHelper,
+      consentAccepted: true,
+    });
+    setIsTriggeringNearby(false);
+    if (res.success) {
+      setNearbyHelpRequest(res.data.request);
+      setSuccessMessage(res.message || 'Nearby verified helper request recorded.');
+    } else {
+      setErrorMessage(res.error);
+    }
+  };
+
+  const handleCancelNearbyHelp = async () => {
+    if (!nearbyHelpRequest || isCancellingNearby) return;
+    setIsCancellingNearby(true);
+    const res = await cancelNearbyHelpRequestApi(nearbyHelpRequest.id);
+    setIsCancellingNearby(false);
+    if (res.success) {
+      setNearbyHelpRequest((prev) => (prev ? { ...prev, status: 'CANCELLED' } : null));
+      setSuccessMessage(res.message || 'Nearby verified helper request cancelled and access revoked.');
+    } else {
+      setErrorMessage(res.error);
+    }
+  };
+
+  const handleSendOwnerHelperMsg = async () => {
+    if (!nearbyHelpRequest || !helperChatInput.trim() || isSendingHelperMsg) return;
+    setIsSendingHelperMsg(true);
+    const res = await postNearbyHelpMessageApi(nearbyHelpRequest.id, helperChatInput.trim());
+    setIsSendingHelperMsg(false);
+    if (res.success) {
+      setHelperChatInput('');
+      setNearbyHelpRequest((prev) =>
+        prev ? { ...prev, messages: [...prev.messages, res.data] } : null
+      );
     } else {
       setErrorMessage(res.error);
     }
@@ -374,14 +631,26 @@ export const EmergencySupportPage: React.FC = () => {
     setIsResolving(false);
 
     if (res.success) {
+      lastSosLocSentRef.current = null;
       setActiveEvent(null);
+      setNearbyHelpRequest(null);
       setSelectedIds([]);
       setSosNote('');
+      setLocationChoice(null);
+      setLocationCoords(null);
+      setRequestNearbyHelpers(false);
+      setNearbyConsentAccepted(false);
       const extra =
-        notifyOnResolve && res.data.resolvedUpdateSentCount > 0
-          ? ` Submitted safety resolution update to ${res.data.resolvedUpdateSentCount} alerted contact(s).`
+        notifyOnResolve && !res.data.alreadyResolved
+          ? res.data.resolvedUpdateSentCount > 0
+            ? ` Safe resolution update submitted to ${res.data.resolvedUpdateSentCount} alerted contact(s).`
+            : res.data.resolvedUpdateFailedCount > 0
+              ? ' (Safe-status email updates failed for notified contacts.)'
+              : ''
           : '';
-      setSuccessMessage(`Emergency event marked resolved.${extra}`);
+      setSuccessMessage(
+        (res.message || 'Emergency event marked resolved.') + extra
+      );
       const histRes = await getEmergencyEventsApi();
       if (histRes.success) setHistory(histRes.data);
     } else {
@@ -557,20 +826,83 @@ export const EmergencySupportPage: React.FC = () => {
                 />
               )}
 
-              {/* Location & Optional 112 Box */}
+              {/* Live Location & Optional 112 Box */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                <div className="p-3.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] space-y-1">
-                  <p className="font-semibold text-[#202B2B] flex items-center gap-1.5">
-                    <MapPin className="w-4 h-4 text-[#116B68]" />
-                    <span>Shared Location Status</span>
-                  </p>
-                  <p className="text-[#697575]">
-                    {activeEvent.shareLocation &&
-                    activeEvent.locationLat !== null &&
-                    activeEvent.locationLng !== null
-                      ? `Coordinates attached (${activeEvent.locationLat}, ${activeEvent.locationLng}) — sent ONLY to contacts with Location permission enabled.`
-                      : 'No location coordinates shared in this event.'}
-                  </p>
+                <div className="p-3.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-[#202B2B] flex items-center gap-1.5">
+                      {activeEvent.shareLocation && activeEvent.locationSharingState !== 'STOPPED' ? (
+                        <MapPin className="w-4 h-4 text-[#116B68]" />
+                      ) : (
+                        <MapPinOff className="w-4 h-4 text-[#697575]" />
+                      )}
+                      <span>Live SOS Location Sharing</span>
+                    </p>
+                    <StatusBadge
+                      tone={
+                        sosSharingLive
+                          ? sosGpsState === 'LIVE'
+                            ? 'success'
+                            : 'warning'
+                          : 'neutral'
+                      }
+                      size="sm"
+                    >
+                      {activeEvent.locationSharingState === 'STOPPED'
+                        ? 'Stopped'
+                        : !activeEvent.shareLocation
+                          ? 'Disabled'
+                          : `GPS: ${sosGpsState}`}
+                    </StatusBadge>
+                  </div>
+
+                  {activeEvent.shareLocation &&
+                  activeEvent.locationSharingState !== 'STOPPED' &&
+                  activeEvent.locationLat !== null &&
+                  activeEvent.locationLng !== null ? (
+                    <div className="space-y-1 text-[#475569]">
+                      <p>
+                        Coords: <span className="font-mono font-semibold">{activeEvent.locationLat.toFixed(5)}, {activeEvent.locationLng.toFixed(5)}</span>
+                        {activeEvent.locationAccuracyMeters
+                          ? ` (±${Math.round(activeEvent.locationAccuracyMeters)}m)`
+                          : ''}
+                      </p>
+                      <p>
+                        Last update:{' '}
+                        <strong>
+                          {formatIndianDateTime(activeEvent.locationUpdatedAt || activeEvent.activatedAt)}
+                        </strong>
+                      </p>
+                      {sosGpsMessage && <p className="text-[11px] text-[#116B68]">{sosGpsMessage}</p>}
+                    </div>
+                  ) : (
+                    <p className="text-[#697575]">
+                      {activeEvent.locationSharingState === 'STOPPED'
+                        ? 'Location sharing stopped by you and coordinates cleared.'
+                        : 'No location coordinates shared in this event.'}
+                    </p>
+                  )}
+
+                  {sosSharingLive && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isStoppingLocation}
+                        isLoading={isStoppingLocation}
+                        onClick={() => void handleStopSosLocation()}
+                      >
+                        <XCircle className="w-3.5 h-3.5 mr-1 text-[#B91C1C]" />
+                        <span>Stop Sharing Location</span>
+                      </Button>
+                      {(sosGpsState === 'DENIED' || sosGpsState === 'TIMEOUT' || sosGpsState === 'UNAVAILABLE') && (
+                        <Button size="sm" variant="outline" onClick={retrySosGps}>
+                          <LocateFixed className="w-3.5 h-3.5 mr-1" />
+                          <span>Retry GPS</span>
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="p-3.5 rounded-lg bg-[#FDF2F2] border border-[#F5C2C2] flex items-center justify-between gap-3">
@@ -592,6 +924,111 @@ export const EmergencySupportPage: React.FC = () => {
                     <span>Call 112</span>
                   </a>
                 </div>
+              </div>
+
+              {/* Nearby Verified Helpers (within 1 km) Active Status & Coordination */}
+              <div className="p-3.5 rounded-xl bg-[#F0FDFA] border border-[#BFDCD6] space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#116B68]">
+                    <HandHeart className="w-4 h-4" />
+                    <span>Nearby Verified Helpers (Within 1 km)</span>
+                  </div>
+                  {nearbyHelpRequest && (
+                    <StatusBadge
+                      tone={
+                        nearbyHelpRequest.status === 'ACCEPTED'
+                          ? 'success'
+                          : nearbyHelpRequest.status === 'SEARCHING'
+                            ? 'warning'
+                            : 'neutral'
+                      }
+                      size="sm"
+                    >
+                      {nearbyHelpRequest.status}
+                    </StatusBadge>
+                  )}
+                </div>
+
+                {!nearbyHelpRequest ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[#475569]">
+                      No 1 km verified-helper request sent for this SOS.
+                    </p>
+                    {sosSharingLive &&
+                      activeEvent.locationLat !== null &&
+                      activeEvent.locationLng !== null && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isTriggeringNearby}
+                          isLoading={isTriggeringNearby}
+                          onClick={() => void handleRequestNearbyHelpFromActive()}
+                        >
+                          <HandHeart className="w-3.5 h-3.5 mr-1.5" />
+                          <span>Request Nearby Verified Helpers</span>
+                        </Button>
+                      )}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {nearbyHelpRequest.noHelpersMessage && nearbyHelpRequest.status === 'SEARCHING' ? (
+                      <p className="text-[#B45309] font-medium bg-white border border-[#FDE68A] rounded-lg p-2.5">
+                        {nearbyHelpRequest.noHelpersMessage}
+                      </p>
+                    ) : nearbyHelpRequest.acceptedHelper ? (
+                      <div className="p-2.5 rounded-lg bg-white border border-[#15803D] space-y-2">
+                        <p className="font-semibold text-[#15803D]">
+                          Verified helper {nearbyHelpRequest.acceptedHelper.firstName} accepted at{' '}
+                          {formatIndianDateTime(nearbyHelpRequest.acceptedHelper.acceptedAt)}.
+                        </p>
+                        <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                          {nearbyHelpRequest.messages.map((m) => (
+                            <div key={m.id} className="p-1.5 rounded bg-[#F6F8F8]">
+                              <span className="font-semibold text-[#116B68]">
+                                {m.senderRole === 'OWNER' ? 'You' : `${m.senderLabel} (Helper)`}:
+                              </span>{' '}
+                              <span>{m.message}</span>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="flex gap-2">
+                          <Input
+                            id="owner-helper-msg"
+                            type="text"
+                            value={helperChatInput}
+                            onChange={(e) => setHelperChatInput(e.target.value)}
+                            placeholder="Send short update to accepted helper..."
+                          />
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            isLoading={isSendingHelperMsg}
+                            onClick={() => void handleSendOwnerHelperMsg()}
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[#202B2B]">
+                        Alerted {nearbyHelpRequest.helperNotifiedCount} verified helper(s) within 1 km (expires{' '}
+                        {formatIndianDateTime(nearbyHelpRequest.expiresAt)}).
+                      </p>
+                    )}
+
+                    {(nearbyHelpRequest.status === 'SEARCHING' || nearbyHelpRequest.status === 'ACCEPTED') && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isCancellingNearby}
+                        isLoading={isCancellingNearby}
+                        onClick={() => void handleCancelNearbyHelp()}
+                      >
+                        Cancel Nearby Helper Request
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Per-Recipient Delivery & Acknowledgement Statuses */}
@@ -929,29 +1366,116 @@ export const EmergencySupportPage: React.FC = () => {
                     <CardTitle>Step 2 — Location &amp; 112 Options</CardTitle>
                   </CardHeader>
 
-                  {/* Optional Location Consent */}
-                  <div className="p-3.5 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] space-y-2 text-xs">
+                  {/* Explicit 2-Choice Location Sharing Consent */}
+                  <div className="p-3.5 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] space-y-2.5 text-xs">
+                    <p className="font-semibold text-[#202B2B]">
+                      Live GPS Location Sharing (Select One) *
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={isLocating}
+                        onClick={() => handleSelectLocationChoice('SHARE')}
+                        className={`text-left p-2.5 rounded-lg border transition-colors ${
+                          locationChoice === 'SHARE'
+                            ? 'bg-[#F0FDFA] border-[#116B68] text-[#116B68]'
+                            : 'bg-white border-[#DCE3E2] text-[#202B2B] hover:border-[#116B68]'
+                        }`}
+                      >
+                        <span className="font-semibold block">Share my live location</span>
+                        <span className="text-[11px] text-[#697575] block mt-0.5">
+                          Continuously updates only selected contacts permitted to view location.
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isLocating}
+                        onClick={() => handleSelectLocationChoice('DO_NOT_SHARE')}
+                        className={`text-left p-2.5 rounded-lg border transition-colors ${
+                          locationChoice === 'DO_NOT_SHARE'
+                            ? 'bg-[#EDF2F1] border-[#475569] text-[#202B2B]'
+                            : 'bg-white border-[#DCE3E2] text-[#697575] hover:border-[#475569]'
+                        }`}
+                      >
+                        <span className="font-semibold block">Do not share my location</span>
+                        <span className="text-[11px] text-[#697575] block mt-0.5">
+                          Send SOS alerts without GPS coordinates.
+                        </span>
+                      </button>
+                    </div>
+                    {locationStatusMsg && (
+                      <p className="text-[11px] font-medium text-[#116B68]">
+                        {locationStatusMsg}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Optional Request Help from Nearby Verified Helpers (within 1 km) */}
+                  <div className="p-3.5 rounded-xl bg-[#F0FDFA] border border-[#BFDCD6] space-y-2 text-xs">
                     <label className="flex items-start gap-2.5 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={shareLocation}
-                        disabled={isLocating}
-                        onChange={handleToggleLocationConsent}
+                        checked={requestNearbyHelpers}
+                        onChange={(e) => {
+                          setRequestNearbyHelpers(e.target.checked);
+                          if (e.target.checked && locationChoice !== 'SHARE') {
+                            handleSelectLocationChoice('SHARE');
+                          }
+                        }}
                         className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#116B68]"
                       />
                       <div className="space-y-0.5">
-                        <span className="font-semibold text-[#202B2B] block">
-                          Share my browser location with permitted recipients
+                        <span className="font-semibold text-[#116B68] block">
+                          Request help from nearby verified helpers (within 1 km)
                         </span>
-                        <span className="text-[#697575] block">
-                          Coordinates are sent only to selected contacts who also have location visibility permission—never published publicly. Denying location still allows SOS activation.
+                        <span className="text-[#475569] block">
+                          Optional: sends a privacy-redacted distance alert (~XXX m away) only to admin-verified, opted-in AbhayaSakhi helpers within 1 km. Phone, email, and home address stay hidden.
                         </span>
                       </div>
                     </label>
-                    {locationStatusMsg && (
-                      <p className="text-[11px] font-medium text-[#116B68] pl-6">
-                        {locationStatusMsg}
-                      </p>
+
+                    {requestNearbyHelpers && (
+                      <div className="pl-6 space-y-1.5 pt-1 border-t border-[#BFDCD6]">
+                        <label className="flex items-start gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={nearbyConsentAccepted}
+                            onChange={(e) => setNearbyConsentAccepted(e.target.checked)}
+                            className="mt-0.5 h-3.5 w-3.5"
+                          />
+                          <span className="font-medium text-[#202B2B]">
+                            I explicitly consent to request help within 1 km (never implies police/112 dispatch).
+                          </span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer text-[#475569]">
+                          <input
+                            type="checkbox"
+                            checked={shareOwnerNameWithHelper}
+                            onChange={(e) => setShareOwnerNameWithHelper(e.target.checked)}
+                            className="h-3.5 w-3.5"
+                          />
+                          <span>Reveal my first name to the helper who accepts</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer text-[#475569]">
+                          <input
+                            type="checkbox"
+                            checked={sharePreciseLocWithHelper}
+                            onChange={(e) => setSharePreciseLocWithHelper(e.target.checked)}
+                            className="h-3.5 w-3.5"
+                          />
+                          <span>Share precise live GPS only after a helper accepts</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer text-[#475569]">
+                          <input
+                            type="checkbox"
+                            checked={shareOwnerPhoneWithHelper}
+                            onChange={(e) => setShareOwnerPhoneWithHelper(e.target.checked)}
+                            className="h-3.5 w-3.5"
+                          />
+                          <span>Also allow accepted helper to see my phone number</span>
+                        </label>
+                      </div>
                     )}
                   </div>
 
@@ -1027,6 +1551,9 @@ export const EmergencySupportPage: React.FC = () => {
               </div>
             </div>
           )}
+
+          {/* WEB PUSH SUBSCRIPTION MANAGEMENT */}
+          <PushNotificationCard title="Browser Push Emergency Alerts on This Device" />
 
           {/* EMERGENCY HISTORY */}
           <Card padding="lg" className="space-y-4">

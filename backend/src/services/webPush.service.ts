@@ -14,8 +14,8 @@ export interface WebPushConfigStatus {
 }
 
 export interface EmergencyWebPushPayload {
-  type: 'EMERGENCY_SOS';
-  title: 'EMERGENCY SOS';
+  type: 'EMERGENCY_SOS' | 'EMERGENCY_RESOLVED' | 'NEARBY_HELP_REQUEST';
+  title: string;
   body: string;
   senderName: string;
   activatedAt: string;
@@ -98,6 +98,50 @@ export const buildEmergencyPushPayload = (params: {
     tag: `abhayasakhi-sos-${params.eventId}`,
   };
 };
+
+export const buildEmergencyResolvedPushPayload = (params: {
+  eventId: string;
+  recipientId: string;
+  senderName: string;
+  resolvedAtIso: string;
+  ackUrl?: string;
+}): EmergencyWebPushPayload => {
+  const timeStr = new Date(params.resolvedAtIso).toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Kolkata',
+  });
+  const cleanSender = params.senderName.trim().slice(0, 60) || 'AbhayaSakhi User';
+
+  return {
+    type: 'EMERGENCY_RESOLVED',
+    title: 'Emergency Resolved Safely',
+    body: `${cleanSender} marked their Emergency SOS as resolved at ${timeStr} IST.`,
+    senderName: cleanSender,
+    activatedAt: params.resolvedAtIso,
+    ackUrl: params.ackUrl || '/dashboard',
+    eventId: params.eventId,
+    recipientId: params.recipientId,
+    tag: `abhayasakhi-sos-${params.eventId}`,
+  };
+};
+
+export const buildNearbyHelpPushPayload = (params: {
+  requestId: string;
+  offerId: string;
+  approximateAreaLabel: string;
+  helpUrl: string;
+}): EmergencyWebPushPayload => ({
+  type: 'NEARBY_HELP_REQUEST',
+  title: 'Nearby Emergency Help Request',
+  body: `A verified user ${params.approximateAreaLabel} requested assistance. Open Nearby Help to review or respond.`,
+  senderName: 'Nearby Verified Helper Alert',
+  activatedAt: new Date().toISOString(),
+  ackUrl: params.helpUrl,
+  eventId: params.requestId,
+  recipientId: params.offerId,
+  tag: `abhayasakhi-nearby-${params.requestId}`,
+});
 
 const buildDefaultTransport = (status: WebPushConfigStatus): WebPushSendTransport => {
   const privateKey = env.VAPID_PRIVATE_KEY!.trim();

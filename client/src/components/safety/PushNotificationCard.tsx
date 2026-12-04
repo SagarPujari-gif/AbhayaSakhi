@@ -35,6 +35,7 @@ export const PushNotificationCard: React.FC<PushNotificationCardProps> = ({
       : 'default'
   );
   const [serverConfigured, setServerConfigured] = useState<boolean | null>(null);
+  const [schemaReady, setSchemaReady] = useState<boolean>(true);
   const [publicKey, setPublicKey] = useState<string | null>(null);
   const [statusReason, setStatusReason] = useState<string>('');
   const [hasCurrentBrowserSub, setHasCurrentBrowserSub] = useState(false);
@@ -51,6 +52,7 @@ export const PushNotificationCard: React.FC<PushNotificationCardProps> = ({
       const statusRes = await getWebPushStatusApi();
       if (statusRes.success) {
         setServerConfigured(statusRes.data.configured);
+        setSchemaReady(statusRes.data.schemaReady !== false);
         setPublicKey(statusRes.data.publicKey);
         setStatusReason(statusRes.data.reason);
       }
@@ -59,6 +61,7 @@ export const PushNotificationCard: React.FC<PushNotificationCardProps> = ({
       if (res.success) {
         setSubscriptions(res.data.subscriptions);
         setServerConfigured(res.data.pushStatus.configured);
+        setSchemaReady(res.data.pushStatus.schemaReady !== false);
         setPublicKey(res.data.pushStatus.publicKey);
         setStatusReason(res.data.pushStatus.reason);
       }
@@ -196,7 +199,7 @@ export const PushNotificationCard: React.FC<PushNotificationCardProps> = ({
         </div>
         <StatusBadge
           tone={
-            !supported || serverConfigured === false
+            !supported || serverConfigured === false || !schemaReady
               ? 'neutral'
               : hasCurrentBrowserSub && permission === 'granted'
                 ? 'success'
@@ -208,13 +211,15 @@ export const PushNotificationCard: React.FC<PushNotificationCardProps> = ({
         >
           {!supported
             ? 'Unsupported Browser'
-            : serverConfigured === false
-              ? 'VAPID Pending'
-              : hasCurrentBrowserSub && permission === 'granted'
-                ? 'Enabled on This Device'
-                : permission === 'denied'
-                  ? 'Permission Blocked'
-                  : 'Not Enabled'}
+            : !schemaReady
+              ? 'Migration 016 Pending'
+              : serverConfigured === false
+                ? 'VAPID Pending'
+                : hasCurrentBrowserSub && permission === 'granted'
+                  ? 'Enabled on This Device'
+                  : permission === 'denied'
+                    ? 'Permission Blocked'
+                    : 'Not Enabled'}
         </StatusBadge>
       </CardHeader>
 
@@ -232,7 +237,7 @@ export const PushNotificationCard: React.FC<PushNotificationCardProps> = ({
         cannot ring until connectivity returns and pending alerts sync.
       </p>
 
-      {serverConfigured === false && statusReason && (
+      {(serverConfigured === false || !schemaReady) && statusReason && (
         <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
           <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{statusReason}</span>
@@ -263,7 +268,7 @@ export const PushNotificationCard: React.FC<PushNotificationCardProps> = ({
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {supported && serverConfigured && (
+        {supported && serverConfigured && schemaReady && (
           <>
             {!hasCurrentBrowserSub || permission !== 'granted' ? (
               <>

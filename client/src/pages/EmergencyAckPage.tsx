@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { io, Socket } from 'socket.io-client';
 import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   MapPin,
+  Navigation,
   PhoneCall,
   RefreshCw,
   Volume2,
@@ -54,6 +56,9 @@ export const EmergencyAckPage: React.FC = () => {
   const token = (searchParams.get('token') || '').trim();
 
   const [preview, setPreview] = useState<EmergencyAckPreview | null>(null);
+  const [livePoints, setLivePoints] = useState<
+    Array<{ id: string; lat: number; lng: number; accuracyMeters: number | null; recordedAt: string }>
+  >([]);
   const [isLoading, setIsLoading] = useState(Boolean(token));
   const [errorMessage, setErrorMessage] = useState<string | null>(
     token ? null : 'Missing emergency acknowledgement token. Open the link from your alert email or SMS.'
@@ -97,11 +102,100 @@ export const EmergencyAckPage: React.FC = () => {
     void loadPreview();
   }, [loadPreview]);
 
-  // Periodically refresh resolution status while emergency is open
+  // Real-time Socket.IO connection for live SOS GPS updates and immediate resolution clearing
+  const previewEventId = preview?.eventId;
+  const previewEventStatus = preview?.eventStatus;
   useEffect(() => {
-    if (!token || !preview || preview.eventStatus === 'RESOLVED' || preview.eventStatus === 'CANCELLED') {
+    if (!token || !previewEventId || previewEventStatus === 'RESOLVED' || previewEventStatus === 'CANCELLED') {
       return;
     }
+
+    const socket: Socket = io('/', {
+      path: '/socket.io',
+      withCredentials: true,
+      auth: { ackToken: token },
+      reconnectionAttempts: 5,
+    });
+
+    socket.on(
+      'sos:location',
+      (payload: {
+        eventId: string;
+        sharingState: 'OFF' | 'LIVE' | 'STOPPED';
+        lat: number | null;
+        lng: number | null;
+        accuracyMeters: number | null;
+        updatedAt: string;
+        mapUrl: string | null;
+      }) => {
+        if (!payload || payload.eventId !== previewEventId) return;
+        setPreview((prev) => {
+          if (!prev) return prev;
+          if (payload.sharingState === 'STOPPED' || payload.lat === null || payload.lng === null) {
+            return {
+              ...prev,
+              locationSharingState: 'STOPPED',
+              locationLat: null,
+              locationLng: null,
+              locationAccuracyMeters: null,
+              mapUrl: null,
+              locationLabel: null,
+            };
+          }
+          return {
+            ...prev,
+            locationSharingState: payload.sharingState,
+            locationLat: payload.lat,
+            locationLng: payload.lng,
+            locationAccuracyMeters: payload.accuracyMeters,
+            locationUpdatedAt: payload.updatedAt,
+            mapUrl: payload.mapUrl,
+            locationLabel: `Lat ${payload.lat.toFixed(6)}, Lng ${payload.lng.toFixed(6)}${
+              payload.accuracyMeters ? ` (±${Math.round(payload.accuracyMeters)}m)` : ''
+            }`,
+          };
+        });
+        if (payload.sharingState === 'STOPPED' || payload.lat === null || payload.lng === null) {
+          setLivePoints([]);
+        } else {
+          setLivePoints((prev) => [
+            ...prev.slice(-99),
+            {
+              id: `${Date.now()}`,
+              lat: payload.lat!,
+              lng: payload.lng!,
+              accuracyMeters: payload.accuracyMeters,
+              recordedAt: payload.updatedAt,
+            },
+          ]);
+        }
+      }
+    );
+
+    socket.on(
+      'sos:cleared',
+      (payload: { eventId: string; reason: string; resolvedAt?: string | null }) => {
+        if (!payload || payload.eventId !== previewEventId) return;
+        if (payload.reason === 'RESOLVED' || payload.reason === 'CANCELLED') {
+          stopAlarm();
+          setLivePoints([]);
+          setPreview((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  eventStatus: payload.reason === 'CANCELLED' ? 'CANCELLED' : 'RESOLVED',
+                  resolvedAt: payload.resolvedAt ?? new Date().toISOString(),
+                  locationSharingState: 'STOPPED',
+                  locationLat: null,
+                  locationLng: null,
+                  mapUrl: null,
+                }
+              : prev
+          );
+        }
+      }
+    );
+
     const poller = setInterval(() => {
       void getEmergencyAckPreviewApi(token).then((res) => {
         if (res.success) {
@@ -109,8 +203,12 @@ export const EmergencyAckPage: React.FC = () => {
         }
       });
     }, 10000);
-    return () => clearInterval(poller);
-  }, [token, preview?.eventStatus]);
+
+    return () => {
+      clearInterval(poller);
+      socket.disconnect();
+    };
+  }, [token, previewEventId, previewEventStatus, stopAlarm]);
 
   const shouldRing = Boolean(
     preview &&
@@ -382,33 +480,63 @@ export const EmergencyAckPage: React.FC = () => {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 font-semibold text-[#116B68]">
                       <MapPin className="w-4 h-4" />
-                      <span>Authorized Emergency Location Snapshot</span>
+                      <span>
+                        {preview.locationSharingState === 'LIVE'
+                          ? 'Authorized Live Emergency Location'
+                          : 'Authorized Emergency Location'}
+                      </span>
                     </div>
-                    {preview.mapUrl && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {preview.mapUrl && (
+                        <a
+                          href={preview.mapUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#116B68] bg-white text-[#116B68] font-semibold hover:bg-[#DCEFEB]"
+                        >
+                          Open Map
+                        </a>
+                      )}
                       <a
-                        href={preview.mapUrl}
+                        href={`https://www.openstreetmap.org/directions?to=${preview.locationLat}%2C${preview.locationLng}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#116B68] text-white font-semibold hover:bg-[#0D5552]"
                       >
-                        Open in OpenStreetMap
+                        <Navigation className="w-3.5 h-3.5" />
+                        <span>Get Directions</span>
                       </a>
-                    )}
+                    </div>
                   </div>
-                  {preview.locationLabel && <p className="text-[#202B2B]">{preview.locationLabel}</p>}
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#475569]">
+                    {preview.locationLabel && <span>{preview.locationLabel}</span>}
+                    {preview.locationAccuracyMeters !== null &&
+                      preview.locationAccuracyMeters !== undefined && (
+                        <span>Accuracy: &plusmn;{Math.round(preview.locationAccuracyMeters)}m</span>
+                      )}
+                    <span>
+                      Last updated:{' '}
+                      <strong>
+                        {formatIndianDateTime(preview.locationUpdatedAt || preview.activatedAt)}
+                      </strong>
+                    </span>
+                  </div>
                   <JourneyLiveMap
                     lat={preview.locationLat}
                     lng={preview.locationLng}
                     accuracyMeters={preview.locationAccuracyMeters ?? null}
-                    points={[]}
-                    updatedAt={preview.activatedAt}
+                    points={livePoints}
+                    updatedAt={preview.locationUpdatedAt || preview.activatedAt}
+                    sharingState={preview.locationSharingState === 'STOPPED' ? 'STOPPED' : 'LIVE'}
                     stale={false}
                     compact
                   />
                 </div>
               ) : (
                 <p className="text-xs text-[#697575] bg-[#F6F8F8] border border-[#DCE3E2] p-3 rounded-lg">
-                  No location coordinates were authorized or attached for this recipient.
+                  {preview.locationSharingState === 'STOPPED'
+                    ? 'Location sharing has been stopped or ended for this emergency event.'
+                    : 'No location coordinates were authorized or attached for this recipient.'}
                 </p>
               )}
 

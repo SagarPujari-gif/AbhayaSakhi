@@ -13,7 +13,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { RoleBadge } from '../components/common/RoleBadge';
-import { getAdminUsersApi, updateUserRoleApi } from '../services/api';
+import { adminUpdateHelperVerificationApi, getAdminUsersApi, updateUserRoleApi } from '../services/api';
 import type { User, UserRole, AdminPagination } from '../types/auth';
 import {
   Button,
@@ -54,6 +54,7 @@ export const AdminUsersPage: React.FC = () => {
   const [targetUser, setTargetUser] = useState<User | null>(null);
   const [newRole, setNewRole] = useState<UserRole>('USER');
   const [isUpdatingRole, setIsUpdatingRole] = useState<boolean>(false);
+  const [isUpdatingHelper, setIsUpdatingHelper] = useState<boolean>(false);
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState<boolean>(false);
 
   const fetchUsers = useCallback(async () => {
@@ -432,6 +433,91 @@ export const AdminUsersPage: React.FC = () => {
                   </p>
                 </div>
               )}
+
+              <div className="pt-3 border-t border-[#EDF2F1] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#697575] text-xs font-medium">Nearby Helper (1 km)</span>
+                  <StatusBadge
+                    tone={
+                      detailUser.nearbyHelper?.verificationStatus === 'VERIFIED'
+                        ? 'success'
+                        : detailUser.nearbyHelper?.verificationStatus === 'SUSPENDED'
+                          ? 'emergency'
+                          : 'neutral'
+                    }
+                    size="sm"
+                  >
+                    {detailUser.nearbyHelper
+                      ? `${detailUser.nearbyHelper.verificationStatus}${
+                          detailUser.nearbyHelper.optedIn ? ' • Opted In' : ' • Not Opted In'
+                        }`
+                      : 'Not Enrolled'}
+                  </StatusBadge>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={isUpdatingHelper || detailUser.nearbyHelper?.verificationStatus === 'VERIFIED'}
+                    isLoading={isUpdatingHelper}
+                    onClick={async () => {
+                      setIsUpdatingHelper(true);
+                      const r = await adminUpdateHelperVerificationApi(detailUser.id, 'VERIFIED');
+                      setIsUpdatingHelper(false);
+                      if (r.success) {
+                        setSuccessMessage(r.message || 'Helper verified.');
+                        setDetailUser((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                nearbyHelper: {
+                                  optedIn: r.data.optedIn,
+                                  verificationStatus: r.data.verificationStatus,
+                                  availabilityStatus: r.data.availabilityStatus,
+                                },
+                              }
+                            : null
+                        );
+                        void fetchUsers();
+                      } else {
+                        setErrorMessage(r.error);
+                      }
+                    }}
+                  >
+                    Verify Helper
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={isUpdatingHelper || detailUser.nearbyHelper?.verificationStatus === 'SUSPENDED'}
+                    onClick={async () => {
+                      setIsUpdatingHelper(true);
+                      const r = await adminUpdateHelperVerificationApi(detailUser.id, 'SUSPENDED');
+                      setIsUpdatingHelper(false);
+                      if (r.success) {
+                        setSuccessMessage(r.message || 'Helper suspended.');
+                        setDetailUser((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                nearbyHelper: {
+                                  optedIn: r.data.optedIn,
+                                  verificationStatus: r.data.verificationStatus,
+                                  availabilityStatus: r.data.availabilityStatus,
+                                },
+                              }
+                            : null
+                        );
+                        void fetchUsers();
+                      } else {
+                        setErrorMessage(r.error);
+                      }
+                    }}
+                  >
+                    Suspend Helper
+                  </Button>
+                </div>
+              </div>
             </div>
 
             <div className="pt-2 flex justify-end">

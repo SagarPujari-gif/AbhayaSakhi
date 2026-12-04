@@ -7,6 +7,9 @@ import {
   toSafeUser,
   UserRole,
 } from '../models/user.model';
+import { getEmergencySchemaCapabilities } from '../models/emergency.model';
+import { setHelperVerificationByAdmin } from '../models/nearbyHelpers.model';
+import { pool } from '../config/database';
 
 // -----------------------------------------------------------------
 // Validation Schemas
@@ -55,10 +58,36 @@ export const getAdminUsers = async (
     const offset = (page - 1) * limit;
 
     const { users, total } = await getAllUsers({ limit, offset, search, role });
+    const caps = await getEmergencySchemaCapabilities();
+    const helperByUserId = new Map<string, { optedIn: boolean; verificationStatus: string; availabilityStatus: string }>();
+
+    if (caps.hasNearbyHelpTables && users.length > 0) {
+      const hRes = await pool.query<{
+        user_id: string;
+        opted_in: boolean;
+        verification_status: string;
+        availability_status: string;
+      }>(
+        `SELECT user_id, opted_in, verification_status, availability_status
+         FROM nearby_helper_profiles
+         WHERE user_id = ANY($1::uuid[])`,
+        [users.map((u) => u.id)]
+      );
+      for (const row of hRes.rows) {
+        helperByUserId.set(row.user_id, {
+          optedIn: Boolean(row.opted_in),
+          verificationStatus: row.verification_status,
+          availabilityStatus: row.availability_status,
+        });
+      }
+    }
 
     res.status(200).json({
       status: 'ok',
-      users: users.map(toSafeUser),
+      users: users.map((u) => ({
+        ...toSafeUser(u),
+        nearbyHelper: helperByUserId.get(u.id) ?? null,
+      })),
       total,
       pagination: {
         total,
@@ -142,6 +171,60 @@ export const updateUserRoleByAdmin = async (
       status: 'ok',
       message: `User role updated to ${role} successfully.`,
       user: toSafeUser(updated),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const helperVerificationSchema = z.object({
+  verificationStatus: z.enum(['PENDING', 'VERIFIED', 'SUSPENDED']),
+});
+
+export const updateHelperVerificationByAdmin = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const targetUserId = req.params.id;
+    const currentAdminId = (req as any).userId as string;
+
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(targetUserId)) {
+      res.status(400).json({ status: 'error', error: 'Invalid user ID format.' });
+      return;
+    }
+
+    const parsed = helperVerificationSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ status: 'error', error: 'Invalid verification status.' });
+      return;
+    }
+
+    const targetUser = await findUserById(targetUserId);
+    if (!targetUser) {
+      res.status(404).json({ status: 'error', error: 'Target user account not found.' });
+      return;
+    }
+
+    const profile = await setHelperVerificationByAdmin(
+      currentAdminId,
+      targetUserId,
+      parsed.data.verificationStatus
+    );
+    if (!profile) {
+      res.status(503).json({
+        status: 'error',
+        error: 'Database Migration 017 is pending before helper verification can be saved.',
+      });
+      return;
+    }
+
+    res.status(200).json({
+      status: 'ok',
+      message: `Nearby helper verification updated to ${parsed.data.verificationStatus}.`,
+      profile,
     });
   } catch (err) {
     next(err);

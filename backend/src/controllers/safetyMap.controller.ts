@@ -13,6 +13,7 @@ import {
 import {
   lookupOsmSafetyFacilities,
   lookupSafeExitWalkingRoute,
+  OsmFacilityCategory,
   searchPlacesNominatim,
 } from '../services/osmSafety.service';
 
@@ -251,6 +252,17 @@ export const getGeocodeSearchController = async (
  * from OpenStreetMap Overpass mirrors with caching, retry/backoff, and circuit cooldown.
  * Never fabricates facilities and never leaks raw HTTP 502 status strings to the UI.
  */
+const ALLOWED_FACILITY_CATEGORIES = new Set<OsmFacilityCategory>([
+  'BUS_STOP',
+  'POLICE',
+  'HOSPITAL',
+  'PHARMACY',
+  'TOILET',
+  'TRANSIT_RAIL',
+  'PETROL',
+  'PUBLIC_BUILDING',
+]);
+
 export const getOsmSafetyFacilitiesController = async (
   req: Request,
   res: Response,
@@ -258,8 +270,15 @@ export const getOsmSafetyFacilitiesController = async (
 ): Promise<void> => {
   const lat = Number(req.query.lat);
   const lng = Number(req.query.lng);
-  const radius = Math.min(Math.max(Number(req.query.radius) || 2000, 300), 2500);
+  const radius = Math.min(Math.max(Number(req.query.radius) || 2000, 300), 5000);
   const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+  const rawCategory =
+    typeof req.query.category === 'string' ? req.query.category.trim().toUpperCase() : 'ALL';
+  const category: OsmFacilityCategory | 'ALL' = ALLOWED_FACILITY_CATEGORIES.has(
+    rawCategory as OsmFacilityCategory
+  )
+    ? (rawCategory as OsmFacilityCategory)
+    : 'ALL';
 
   if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
     res.status(400).json({ status: 'error', error: 'Valid lat and lng coordinates are required.' });
@@ -270,6 +289,7 @@ export const getOsmSafetyFacilitiesController = async (
     lat,
     lng,
     radius,
+    category,
     forceRefresh,
   });
 
@@ -280,8 +300,13 @@ export const getOsmSafetyFacilitiesController = async (
     stale: result.stale,
     retryable: result.retryable,
     source: result.source,
+    fetchedAt: result.fetchedAt,
+    category,
+    radius,
     facilities: result.facilities,
     reason: result.notice,
+    disclaimer:
+      'Public facilities are mapped directly from OpenStreetMap. Listing a facility does not certify it as a verified safe space or AbhayaSakhi helper partner.',
   });
 };
 

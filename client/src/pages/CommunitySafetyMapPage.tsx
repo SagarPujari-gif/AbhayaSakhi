@@ -30,6 +30,7 @@ import {
 import type {
   GeocodeResult,
   OsmSafetyFacility,
+  OsmSafetyFacilityKind,
   PublicSafetyReport,
   SafeExitRouteResult,
   SafetyModerationStatus,
@@ -116,14 +117,65 @@ const CATEGORY_META: Record<
 };
 
 const FACILITY_PALETTE: Record<
-  OsmSafetyFacility['kind'],
-  { label: string; shortCode: string; color: string }
+  OsmSafetyFacilityKind,
+  { label: string; shortLabel: string; shortCode: string; color: string }
 > = {
-  POLICE: { label: 'Police Station', shortCode: 'P', color: '#1D4ED8' },
-  HOSPITAL: { label: 'Hospital / Emergency', shortCode: 'H', color: '#15803D' },
-  PHARMACY: { label: 'Pharmacy', shortCode: 'Rx', color: '#0F766E' },
-  TRANSIT: { label: 'Transit Hub / Stop', shortCode: 'T', color: '#475569' },
+  BUS_STOP: { label: 'Bus Stops & Stations', shortLabel: 'Bus Stops', shortCode: 'B', color: '#0369A1' },
+  POLICE: { label: 'Police Stations & Posts', shortLabel: 'Police', shortCode: 'P', color: '#1D4ED8' },
+  HOSPITAL: { label: 'Hospitals & Clinics', shortLabel: 'Hospitals', shortCode: 'H', color: '#15803D' },
+  PHARMACY: { label: 'Pharmacies', shortLabel: 'Pharmacies', shortCode: 'Rx', color: '#0F766E' },
+  TOILET: { label: 'Public Toilets', shortLabel: 'Toilets', shortCode: 'WC', color: '#7C3AED' },
+  TRANSIT_RAIL: { label: 'Metro & Rail Stations', shortLabel: 'Metro/Rail', shortCode: 'M', color: '#4338CA' },
+  PETROL: { label: 'Petrol / Fuel Stations', shortLabel: 'Petrol', shortCode: 'F', color: '#C2410C' },
+  PUBLIC_BUILDING: { label: 'Public & Civic Buildings', shortLabel: 'Public Bldgs', shortCode: 'G', color: '#475569' },
 };
+
+const FACILITY_RADIUS_OPTIONS = [
+  { value: 500, label: 'Within 500 m' },
+  { value: 1000, label: 'Within 1 km' },
+  { value: 2000, label: 'Within 2 km' },
+  { value: 3000, label: 'Within 3 km' },
+  { value: 5000, label: 'Within 5 km' },
+];
+
+function formatDistanceLabel(meters: number): string {
+  if (!Number.isFinite(meters) || meters < 0) return 'Distance unknown';
+  if (meters < 1000) return `${Math.round(meters)} m away`;
+  return `${(meters / 1000).toFixed(2)} km away`;
+}
+
+interface FacilityCluster {
+  id: string;
+  lat: number;
+  lng: number;
+  items: OsmSafetyFacility[];
+}
+
+function clusterFacilitiesByZoom(items: OsmSafetyFacility[], zoom: number): FacilityCluster[] {
+  const clusterRadius = zoom >= 15 ? 0 : zoom >= 13 ? 220 : zoom >= 11 ? 900 : 4000;
+  if (clusterRadius <= 0) {
+    return items.map((f) => ({ id: f.id, lat: f.lat, lng: f.lng, items: [f] }));
+  }
+
+  const visited = new Set<string>();
+  const clusters: FacilityCluster[] = [];
+  for (const item of items) {
+    if (visited.has(item.id)) continue;
+    visited.add(item.id);
+    const group = [item];
+    for (const other of items) {
+      if (visited.has(other.id)) continue;
+      if (haversineMeters(item.lat, item.lng, other.lat, other.lng) <= clusterRadius) {
+        visited.add(other.id);
+        group.push(other);
+      }
+    }
+    const avgLat = group.reduce((s, x) => s + x.lat, 0) / group.length;
+    const avgLng = group.reduce((s, x) => s + x.lng, 0) / group.length;
+    clusters.push({ id: `fc_${item.id}`, lat: avgLat, lng: avgLng, items: group });
+  }
+  return clusters;
+}
 
 function formatModerationLabel(
   status: SafetyModerationStatus,
@@ -236,11 +288,18 @@ export const CommunitySafetyMapPage: React.FC = () => {
   // Map Layers (Real-data only)
   const [showConcernsLayer, setShowConcernsLayer] = useState(true);
   const [showReviewedLayer, setShowReviewedLayer] = useState(true);
-  const [showFacilitiesLayer, setShowFacilitiesLayer] = useState(false);
+  const [showFacilitiesLayer, setShowFacilitiesLayer] = useState(true);
   const [showDensityLayer, setShowDensityLayer] = useState(false);
   const [showLayerPopover, setShowLayerPopover] = useState(false);
   const [showFacilityInfo, setShowFacilityInfo] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  // Public Places Filters (OpenStreetMap Overpass)
+  const [facilityCategoryFilter, setFacilityCategoryFilter] = useState<OsmSafetyFacilityKind | 'ALL'>('ALL');
+  const [facilityRadiusMeters, setFacilityRadiusMeters] = useState<number>(2000);
+  const [facilitySearchText, setFacilitySearchText] = useState<string>('');
+  const [facilityFetchedAt, setFacilityFetchedAt] = useState<string | null>(null);
+  const [facilityAnchor, setFacilityAnchor] = useState<{ lat: number; lng: number } | null>(null);
 
   // Reports & Selection
   const [reports, setReports] = useState<PublicSafetyReport[]>([]);
@@ -267,9 +326,20 @@ export const CommunitySafetyMapPage: React.FC = () => {
   const [facilities, setFacilities] = useState<OsmSafetyFacility[]>([]);
   const [facilityAvailable, setFacilityAvailable] = useState(true);
   const [facilityNotice, setFacilityNotice] = useState<string | null>(null);
+  const [facilityStale, setFacilityStale] = useState(false);
   const [isLoadingFacilities, setIsLoadingFacilities] = useState(false);
   const clientFacilityCacheRef = useRef(
-    new Map<string, { available: boolean; facilities: OsmSafetyFacility[]; reason?: string; ts: number }>()
+    new Map<
+      string,
+      {
+        available: boolean;
+        stale: boolean;
+        fetchedAt?: string;
+        facilities: OsmSafetyFacility[];
+        reason?: string;
+        ts: number;
+      }
+    >()
   );
 
   // Origin & Destination Route Planner (OSRM Real Walking Directions)
@@ -388,8 +458,18 @@ export const CommunitySafetyMapPage: React.FC = () => {
   }, [panOrFlyTo, visibleReports]);
 
   const loadFacilitiesAround = useCallback(
-    async (lat: number, lng: number, forceRefresh = false) => {
-      const gridKey = `${lat.toFixed(2)}:${lng.toFixed(2)}`;
+    async (
+      lat: number,
+      lng: number,
+      forceRefresh = false,
+      radiusOverride?: number,
+      categoryOverride?: OsmSafetyFacilityKind | 'ALL'
+    ) => {
+      const targetRadius = radiusOverride ?? facilityRadiusMeters;
+      const targetCategory = categoryOverride ?? facilityCategoryFilter;
+      const gridKey = `${lat.toFixed(2)}:${lng.toFixed(2)}:${targetRadius}:${targetCategory}`;
+      setFacilityAnchor({ lat, lng });
+
       const localCached = clientFacilityCacheRef.current.get(gridKey);
       if (
         !forceRefresh &&
@@ -399,36 +479,52 @@ export const CommunitySafetyMapPage: React.FC = () => {
       ) {
         setFacilities(localCached.facilities);
         setFacilityAvailable(true);
+        setFacilityStale(localCached.stale);
+        setFacilityFetchedAt(localCached.fetchedAt || new Date(localCached.ts).toISOString());
         setFacilityNotice(localCached.reason || null);
         return;
       }
 
       setIsLoadingFacilities(true);
-      const res = await getOsmSafetyFacilitiesApi(lat, lng, 2000, forceRefresh);
+      const res = await getOsmSafetyFacilitiesApi(
+        lat,
+        lng,
+        targetRadius,
+        forceRefresh,
+        targetCategory
+      );
       setIsLoadingFacilities(false);
 
       if (res.success) {
         setFacilities(res.data.facilities);
         setFacilityAvailable(res.data.available);
+        setFacilityStale(res.data.stale);
+        setFacilityFetchedAt(res.data.fetchedAt || new Date().toISOString());
         if (!res.data.available) {
           setFacilityNotice(
             res.data.reason ||
-              'Public safety infrastructure data is temporarily unavailable. Community reports remain active.'
+              'OpenStreetMap Overpass data is temporarily unavailable. Community reports remain active.'
           );
         } else if (res.data.facilities.length === 0) {
           setFacilityNotice(
-            'No tagged police, hospital, pharmacy, or transit nodes found within 2 km of this center.'
+            `No tagged OpenStreetMap public facilities matched within ${(targetRadius / 1000).toFixed(
+              1
+            )} km.`
           );
           clientFacilityCacheRef.current.set(gridKey, {
             available: true,
+            stale: res.data.stale,
+            fetchedAt: res.data.fetchedAt,
             facilities: [],
-            reason: 'No tagged nodes found within 2 km.',
+            reason: `No tagged nodes found within ${(targetRadius / 1000).toFixed(1)} km.`,
             ts: Date.now(),
           });
         } else {
           setFacilityNotice(res.data.reason || null);
           clientFacilityCacheRef.current.set(gridKey, {
             available: true,
+            stale: res.data.stale,
+            fetchedAt: res.data.fetchedAt,
             facilities: res.data.facilities,
             reason: res.data.reason,
             ts: Date.now(),
@@ -436,26 +532,77 @@ export const CommunitySafetyMapPage: React.FC = () => {
         }
       } else {
         setFacilityAvailable(false);
-        setFacilityNotice('Public safety infrastructure layer is temporarily unavailable.');
+        setFacilityStale(false);
+        setFacilityNotice('Public places discovery layer is temporarily unavailable.');
       }
     },
-    []
+    [facilityCategoryFilter, facilityRadiusMeters]
   );
+
+  // If browser geolocation permission is already granted, auto-center once without nagging
+  const didAutoLocateRef = useRef(false);
+  useEffect(() => {
+    if (didAutoLocateRef.current) return;
+    didAutoLocateRef.current = true;
+    if (typeof navigator === 'undefined' || !navigator.permissions?.query) return;
+    void navigator.permissions
+      .query({ name: 'geolocation' as PermissionName })
+      .then((perm) => {
+        if (perm.state === 'granted' && navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              const coords = {
+                lat: Number(pos.coords.latitude.toFixed(6)),
+                lng: Number(pos.coords.longitude.toFixed(6)),
+                accuracyMeters: Math.round(pos.coords.accuracy),
+              };
+              setUserLocation(coords);
+              didAutoFocusReportsRef.current = true;
+              panOrFlyTo(coords.lat, coords.lng, 15);
+              void loadFacilitiesAround(coords.lat, coords.lng, false);
+            },
+            () => undefined,
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+          );
+        }
+      })
+      .catch(() => undefined);
+  }, [loadFacilitiesAround, panOrFlyTo]);
+
+  // Trigger place reload when user adjusts radius or facility category around an anchored location
+  useEffect(() => {
+    if (!showFacilitiesLayer) return;
+    const target = userLocation || facilityAnchor;
+    if (!target) return;
+    void loadFacilitiesAround(
+      target.lat,
+      target.lng,
+      false,
+      facilityRadiusMeters,
+      facilityCategoryFilter
+    );
+  }, [facilityCategoryFilter, facilityRadiusMeters, showFacilitiesLayer]);
 
   const handleToggleFacilitiesLayer = () => {
     const next = !showFacilitiesLayer;
     setShowFacilitiesLayer(next);
     if (next) {
-      const center = currentCenterRef.current;
-      void loadFacilitiesAround(center.lat, center.lng, false);
+      const target = userLocation || currentCenterRef.current;
+      void loadFacilitiesAround(target.lat, target.lng, false);
     } else {
       setShowFacilityInfo(false);
     }
   };
 
   const handleRetryFacilities = () => {
+    const target = userLocation || currentCenterRef.current;
+    void loadFacilitiesAround(target.lat, target.lng, true);
+  };
+
+  const handleSearchThisMapArea = () => {
     const center = currentCenterRef.current;
-    void loadFacilitiesAround(center.lat, center.lng, true);
+    setShowFacilitiesLayer(true);
+    void loadFacilitiesAround(center.lat, center.lng, false);
   };
 
   const handleLocateMe = () => {
@@ -790,6 +937,41 @@ export const CommunitySafetyMapPage: React.FC = () => {
     [mapClickPickMode]
   );
 
+  const filteredFacilities = useMemo(() => {
+    if (!showFacilitiesLayer) return [];
+    const origin = userLocation || facilityAnchor || currentCenterRef.current;
+    const kw = facilitySearchText.trim().toLowerCase();
+
+    return facilities
+      .filter((f) => {
+        if (facilityCategoryFilter !== 'ALL' && f.kind !== facilityCategoryFilter) {
+          return false;
+        }
+        const dist = haversineMeters(origin.lat, origin.lng, f.lat, f.lng);
+        if (dist > facilityRadiusMeters) {
+          return false;
+        }
+        if (kw) {
+          const hay = `${f.name} ${f.address || ''} ${f.subType || ''}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      })
+      .map((f) => ({
+        ...f,
+        distanceMeters: Math.round(haversineMeters(origin.lat, origin.lng, f.lat, f.lng)),
+      }))
+      .sort((a, b) => (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0));
+  }, [
+    facilities,
+    facilityAnchor,
+    facilityCategoryFilter,
+    facilityRadiusMeters,
+    facilitySearchText,
+    showFacilitiesLayer,
+    userLocation,
+  ]);
+
   // Build declarative markers/polylines/circles for shared <AbhayaMap />
   const { mapMarkers, mapPolylines, mapCircles } = useMemo(() => {
     const markers: AbhayaMapMarker[] = [];
@@ -863,26 +1045,51 @@ export const CommunitySafetyMapPage: React.FC = () => {
     }
 
     if (showFacilitiesLayer) {
-      for (const f of facilities) {
-        const meta = FACILITY_PALETTE[f.kind];
-        markers.push({
-          id: `fac-${f.id}`,
-          lat: f.lat,
-          lng: f.lng,
-          html: buildFacilityPinHtml(meta.color, meta.shortCode),
-          iconSize: [26, 26],
-          iconAnchor: [13, 13],
-          zIndexOffset: 90,
-          popupHtml: `<div>
-            <div style="font-weight:700;color:${meta.color};">${escapeHtml(meta.label)}</div>
-            <div style="font-weight:600;color:#202B2B;">${escapeHtml(f.name)}</div>
-            <div style="font-size:11px;color:#697575;">Source: ${escapeHtml(f.source)}</div>
-          </div>`,
-          onClick: () => {
-            setSelectedReport(null);
-            setSelectedFacility(f);
-          },
-        });
+      const facilityClusters = clusterFacilitiesByZoom(filteredFacilities, currentZoom);
+      for (const fc of facilityClusters) {
+        if (fc.items.length > 1) {
+          markers.push({
+            id: fc.id,
+            lat: fc.lat,
+            lng: fc.lng,
+            html: `<div style="width:34px;height:34px;border-radius:9999px;background:#1D4ED8;color:#ffffff;border:2px solid #ffffff;box-shadow:0 2px 8px rgba(15,23,42,0.28);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;">${fc.items.length}</div>`,
+            iconSize: [34, 34],
+            iconAnchor: [17, 17],
+            zIndexOffset: 110,
+            onClick: () => {
+              if (!mapRef.current) return;
+              const bounds = L.latLngBounds(fc.items.map((x) => [x.lat, x.lng] as [number, number]));
+              mapRef.current.flyToBounds(bounds.pad(0.28), { maxZoom: 16, duration: 0.55 });
+            },
+          });
+        } else {
+          const f = fc.items[0];
+          const meta = FACILITY_PALETTE[f.kind];
+          markers.push({
+            id: `fac-${f.id}`,
+            lat: f.lat,
+            lng: f.lng,
+            html: buildFacilityPinHtml(meta.color, meta.shortCode),
+            iconSize: [26, 26],
+            iconAnchor: [13, 13],
+            zIndexOffset: 95,
+            popupHtml: `<div style="min-width:170px;">
+              <div style="font-weight:700;color:${meta.color};">${escapeHtml(meta.label)}</div>
+              <div style="font-weight:600;color:#202B2B;">${escapeHtml(f.name)}</div>
+              ${f.address ? `<div style="font-size:11px;color:#475569;margin-top:2px;">${escapeHtml(f.address)}</div>` : ''}
+              ${
+                typeof f.distanceMeters === 'number'
+                  ? `<div style="font-size:11px;color:#0F766E;font-weight:600;margin-top:2px;">${escapeHtml(formatDistanceLabel(f.distanceMeters))}</div>`
+                  : ''
+              }
+              <div style="font-size:10px;color:#697575;margin-top:2px;">OpenStreetMap Facility (Unverified)</div>
+            </div>`,
+            onClick: () => {
+              setSelectedReport(null);
+              setSelectedFacility(f);
+            },
+          });
+        }
       }
     }
 
@@ -960,7 +1167,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
     activeRoute,
     currentZoom,
     draftCoords,
-    facilities,
+    filteredFacilities,
     isReportOpen,
     panOrFlyTo,
     routeDestPoint,
@@ -985,17 +1192,42 @@ export const CommunitySafetyMapPage: React.FC = () => {
   // Reusable detail body for desktop inspector & mobile bottom sheet
   const renderSelectedDetailCard = () => {
     if (selectedFacility) {
+      const origin = userLocation || facilityAnchor || currentCenterRef.current;
+      const dist =
+        typeof selectedFacility.distanceMeters === 'number'
+          ? selectedFacility.distanceMeters
+          : Math.round(haversineMeters(origin.lat, origin.lng, selectedFacility.lat, selectedFacility.lng));
       return (
         <div className="space-y-3">
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <StatusBadge tone="primary" size="sm">
-                {FACILITY_PALETTE[selectedFacility.kind].label}
-              </StatusBadge>
-              <h2 className="text-sm font-bold text-[#202B2B] mt-1.5">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <StatusBadge tone="primary" size="sm">
+                  {FACILITY_PALETTE[selectedFacility.kind].label}
+                </StatusBadge>
+                <StatusBadge tone="neutral" size="sm">
+                  OpenStreetMap Place (Unverified)
+                </StatusBadge>
+              </div>
+              <h2 className="text-sm font-bold text-[#202B2B] mt-1">
                 {selectedFacility.name}
               </h2>
-              <p className="text-xs text-[#697575]">Source: {selectedFacility.source}</p>
+              <p className="text-xs text-[#0F766E] font-semibold">
+                {formatDistanceLabel(dist)}
+              </p>
+              <p className="text-xs text-[#475569]">
+                {selectedFacility.address || 'Street address not listed on OpenStreetMap.'}
+              </p>
+              {selectedFacility.openingHours && (
+                <p className="text-[11px] text-[#697575]">
+                  Hours: {selectedFacility.openingHours}
+                </p>
+              )}
+              {selectedFacility.operator && (
+                <p className="text-[11px] text-[#697575]">
+                  Operator: {selectedFacility.operator}
+                </p>
+              )}
             </div>
             <button
               type="button"
@@ -1007,22 +1239,34 @@ export const CommunitySafetyMapPage: React.FC = () => {
             </button>
           </div>
 
-          <Button
-            size="sm"
-            variant="primary"
-            fullWidth
-            isLoading={isLoadingRoute}
-            onClick={() =>
-              void handleRequestSafeExitRoute(
-                selectedFacility.lat,
-                selectedFacility.lng,
-                selectedFacility.name
-              )
-            }
-          >
-            <Compass className="w-4 h-4 mr-1.5" />
-            <span>Walking Route Here (Navigation Only)</span>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={`https://www.openstreetmap.org/directions?to=${selectedFacility.lat}%2C${selectedFacility.lng}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#116B68] bg-white text-[#116B68] text-xs font-semibold hover:bg-[#DCEFEB]"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Directions (OSM)</span>
+            </a>
+
+            <Button
+              size="sm"
+              variant="primary"
+              className="flex-1"
+              isLoading={isLoadingRoute}
+              onClick={() =>
+                void handleRequestSafeExitRoute(
+                  selectedFacility.lat,
+                  selectedFacility.lng,
+                  selectedFacility.name
+                )
+              }
+            >
+              <Compass className="w-4 h-4 mr-1.5" />
+              <span>Walk Route</span>
+            </Button>
+          </div>
         </div>
       );
     }
@@ -1259,10 +1503,29 @@ export const CommunitySafetyMapPage: React.FC = () => {
 
                     <button
                       type="button"
+                      onClick={handleLocateMe}
+                      className="inline-flex items-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl bg-white/95 border border-[#116B68] text-[#116B68] text-xs font-semibold shadow-sm hover:bg-[#F0FDFA]"
+                    >
+                      <Navigation className="w-3.5 h-3.5" />
+                      <span>Use My GPS</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleSearchThisMapArea}
+                      disabled={isLoadingFacilities}
+                      className="inline-flex items-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl bg-[#116B68] border border-[#116B68] text-white text-xs font-semibold shadow-sm hover:bg-[#0D5552]"
+                    >
+                      <Building2 className="w-3.5 h-3.5" />
+                      <span>{isLoadingFacilities ? 'Loading...' : 'Find Places Here'}</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setShowLayerPopover((v) => !v)}
                       className={`inline-flex items-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl border text-xs font-semibold shadow-sm transition-colors ${
                         showLayerPopover || showFacilitiesLayer || showDensityLayer
-                          ? 'bg-[#116B68] border-[#116B68] text-white'
+                          ? 'bg-white/95 border-[#1D4ED8] text-[#1D4ED8]'
                           : 'bg-white/95 border-[#DCE3E2] text-[#202B2B] hover:bg-[#F6F8F8]'
                       }`}
                     >
@@ -1473,20 +1736,63 @@ export const CommunitySafetyMapPage: React.FC = () => {
                       mobileFiltersOpen ? 'flex' : 'hidden lg:flex'
                     } pointer-events-auto flex-wrap items-center gap-1.5`}
                   >
-                    {categoryOptions.map((opt) => (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFacilityCategoryFilter('ALL');
+                        setShowFacilitiesLayer(true);
+                      }}
+                      className={`px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold border shadow-xs transition-colors ${
+                        facilityCategoryFilter === 'ALL'
+                          ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                          : 'bg-white/95 border-[#DCE3E2] text-[#202B2B] hover:border-[#1D4ED8]'
+                      }`}
+                    >
+                      All Public Places
+                    </button>
+                    {(Object.keys(FACILITY_PALETTE) as OsmSafetyFacilityKind[]).map((kind) => (
                       <button
-                        key={opt.value}
+                        key={kind}
                         type="button"
-                        onClick={() => setCategoryFilter(opt.value)}
+                        onClick={() => {
+                          setFacilityCategoryFilter(kind);
+                          setShowFacilitiesLayer(true);
+                        }}
                         className={`px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold border shadow-xs transition-colors ${
-                          categoryFilter === opt.value
-                            ? 'bg-[#116B68] border-[#116B68] text-white'
-                            : 'bg-white/95 border-[#DCE3E2] text-[#202B2B] hover:border-[#116B68]'
+                          facilityCategoryFilter === kind
+                            ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                            : 'bg-white/95 border-[#DCE3E2] text-[#202B2B] hover:border-[#1D4ED8]'
                         }`}
                       >
-                        {opt.label}
+                        {FACILITY_PALETTE[kind].shortLabel}
                       </button>
                     ))}
+
+                    <select
+                      aria-label="Nearby places distance radius"
+                      value={String(facilityRadiusMeters)}
+                      onChange={(e) => setFacilityRadiusMeters(Number(e.target.value))}
+                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#DCE3E2] text-[#202B2B] shadow-xs"
+                    >
+                      {FACILITY_RADIUS_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={String(opt.value)}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      aria-label="Community concern category filter"
+                      value={categoryFilter}
+                      onChange={(e) => setCategoryFilter(e.target.value)}
+                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#DCE3E2] text-[#202B2B] shadow-xs"
+                    >
+                      {categoryOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
 
                     <select
                       aria-label="Moderation visibility filter"
@@ -1768,6 +2074,149 @@ export const CommunitySafetyMapPage: React.FC = () => {
                 {renderSelectedDetailCard()}
               </Card>
             )}
+
+            {/* NEARBY PUBLIC PLACES DISCOVERY PANEL (OpenStreetMap Overpass) */}
+            <Card padding="md" className="space-y-3 border border-[#DCE3E2]">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-[#202B2B] inline-flex items-center gap-1.5">
+                  <Building2 className="w-4 h-4 text-[#1D4ED8]" />
+                  <span>Nearby Public Places ({filteredFacilities.length})</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleSearchThisMapArea}
+                  disabled={isLoadingFacilities}
+                  className="text-xs font-semibold text-[#116B68] hover:underline"
+                >
+                  {isLoadingFacilities ? 'Searching...' : 'Scan Area'}
+                </button>
+              </div>
+
+              <p className="text-[11px] text-[#697575]">
+                OpenStreetMap civic &amp; commercial locations within{' '}
+                <strong>{(facilityRadiusMeters / 1000).toFixed(1)} km</strong> — not certified verified safe zones or emergency partners.
+                {facilityFetchedAt && (
+                  <span>
+                    {' '}
+                    Updated {formatIndianDateTime(facilityFetchedAt)}
+                    {facilityStale ? ' (cached/stale)' : ''}.
+                  </span>
+                )}
+              </p>
+
+              <Input
+                id="facilitySearchText"
+                type="text"
+                value={facilitySearchText}
+                onChange={(e) => setFacilitySearchText(e.target.value)}
+                placeholder="Filter nearby places by name or street..."
+              />
+
+              {facilityNotice && (
+                <div className="p-2.5 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-[11px] text-[#92400E] flex items-center justify-between gap-2">
+                  <span>{facilityNotice}</span>
+                  {!facilityAvailable && (
+                    <button
+                      type="button"
+                      onClick={handleRetryFacilities}
+                      className="font-semibold underline flex-shrink-0"
+                    >
+                      Retry
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {isLoadingFacilities ? (
+                <LoadingState label="Querying OpenStreetMap places..." />
+              ) : !facilityAnchor && !userLocation ? (
+                <div className="p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] text-xs space-y-2">
+                  <p className="text-[#475569]">
+                    Click <strong>Use My GPS</strong> or search any area and press <strong>Find Places Here</strong> to list nearby bus stops, police stations, hospitals, pharmacies, toilets, metro/rail, petrol pumps, and public buildings.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="primary" onClick={handleLocateMe}>
+                      <Navigation className="w-3.5 h-3.5 mr-1" />
+                      <span>Use My GPS</span>
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={handleSearchThisMapArea}>
+                      <span>Scan Current Map Center</span>
+                    </Button>
+                  </div>
+                </div>
+              ) : filteredFacilities.length === 0 ? (
+                <EmptyState
+                  icon={<Building2 className="w-5 h-5 text-[#697575]" />}
+                  title="No matching public places here"
+                  description="Increase distance radius, switch category filter, or scan a different neighborhood."
+                  action={
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setFacilityCategoryFilter('ALL');
+                        setFacilitySearchText('');
+                        setFacilityRadiusMeters(5000);
+                      }}
+                    >
+                      Expand to 5 km &amp; All Categories
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="divide-y divide-[#EDF2F1] max-h-64 overflow-y-auto text-xs">
+                  {filteredFacilities.map((f) => {
+                    const meta = FACILITY_PALETTE[f.kind];
+                    return (
+                      <div key={f.id} className="py-2.5 space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedReport(null);
+                              setSelectedFacility(f);
+                              panOrFlyTo(f.lat, f.lng, 16);
+                            }}
+                            className="text-left font-semibold text-[#202B2B] hover:text-[#116B68] leading-snug"
+                          >
+                            {f.name}
+                          </button>
+                          <span
+                            className="px-1.5 py-0.5 rounded text-[10px] font-bold text-white flex-shrink-0"
+                            style={{ backgroundColor: meta.color }}
+                          >
+                            {meta.shortLabel}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#697575]">
+                          {typeof f.distanceMeters === 'number'
+                            ? `${formatDistanceLabel(f.distanceMeters)} • `
+                            : ''}
+                          {f.address || 'Address unavailable in OpenStreetMap'}
+                        </p>
+                        <div className="flex items-center gap-3 pt-0.5 text-[11px] font-semibold">
+                          <a
+                            href={`https://www.openstreetmap.org/directions?to=${f.lat}%2C${f.lng}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#116B68] hover:underline"
+                          >
+                            Directions
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => void handleRequestSafeExitRoute(f.lat, f.lng, f.name)}
+                            className="text-[#1D4ED8] hover:underline"
+                          >
+                            Walk Route
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </Card>
 
             {/* Report List / Honest Empty State */}
             <Card padding="md" className="space-y-3">

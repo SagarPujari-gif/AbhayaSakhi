@@ -6,12 +6,27 @@ export interface GeocodePlaceResult {
   type: string;
 }
 
+export type OsmFacilityCategory =
+  | 'BUS_STOP'
+  | 'POLICE'
+  | 'HOSPITAL'
+  | 'PHARMACY'
+  | 'TOILET'
+  | 'TRANSIT_RAIL'
+  | 'PETROL'
+  | 'PUBLIC_BUILDING';
+
 export interface OsmFacilityItem {
   id: string;
-  kind: 'POLICE' | 'HOSPITAL' | 'PHARMACY' | 'TRANSIT';
+  kind: OsmFacilityCategory;
+  subType: string;
   name: string;
+  address: string | null;
+  openingHours: string | null;
+  operator: string | null;
   lat: number;
   lng: number;
+  distanceMeters: number;
   source: string;
 }
 
@@ -21,6 +36,7 @@ export interface OsmFacilitiesLookupResult {
   stale: boolean;
   retryable: boolean;
   source: string;
+  fetchedAt: string;
   facilities: OsmFacilityItem[];
   notice?: string;
 }
@@ -88,60 +104,250 @@ const withTimeoutFetch = async (
   }
 };
 
-const buildFacilityCacheKey = (lat: number, lng: number, radius: number): string => {
+const buildFacilityCacheKey = (
+  lat: number,
+  lng: number,
+  radius: number,
+  categoryKey: string
+): string => {
   const qLat = (Math.round(lat * 100) / 100).toFixed(2);
   const qLng = (Math.round(lng * 100) / 100).toFixed(2);
   const qRad = Math.round(radius / 250) * 250;
-  return `${qLat}:${qLng}:${qRad}`;
+  return `${qLat}:${qLng}:${qRad}:${categoryKey}`;
 };
 
-const parseOverpassElements = (elements: any[]): OsmFacilityItem[] =>
-  elements
-    .map((el) => {
-      const fLat = typeof el.lat === 'number' ? el.lat : el.center?.lat;
-      const fLng = typeof el.lon === 'number' ? el.lon : el.center?.lon;
-      if (!Number.isFinite(fLat) || !Number.isFinite(fLng)) return null;
+const haversineOsmMeters = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
 
-      const tags = el.tags || {};
-      let kind: OsmFacilityItem['kind'] = 'TRANSIT';
-      if (tags.amenity === 'police') kind = 'POLICE';
-      else if (tags.amenity === 'hospital') kind = 'HOSPITAL';
-      else if (tags.amenity === 'pharmacy') kind = 'PHARMACY';
+const formatOsmAddress = (tags: Record<string, any>): string | null => {
+  if (typeof tags['addr:full'] === 'string' && tags['addr:full'].trim()) {
+    return tags['addr:full'].trim().slice(0, 220);
+  }
+  const parts = [
+    tags['addr:housenumber'],
+    tags['addr:street'],
+    tags['addr:suburb'] || tags['addr:neighbourhood'],
+    tags['addr:city'] || tags['addr:town'] || tags['addr:village'],
+    tags['addr:postcode'],
+  ]
+    .map((p) => (typeof p === 'string' ? p.trim() : ''))
+    .filter(Boolean);
+  return parts.length > 0 ? parts.join(', ').slice(0, 220) : null;
+};
 
-      const defaultName =
-        kind === 'POLICE'
-          ? 'Police Station (OSM)'
-          : kind === 'HOSPITAL'
-            ? 'Hospital (OSM)'
-            : kind === 'PHARMACY'
-              ? 'Pharmacy (OSM)'
-              : 'Transit Station / Stop (OSM)';
+const classifyOverpassElement = (
+  tags: Record<string, any>
+): { kind: OsmFacilityCategory; subType: string; defaultName: string } | null => {
+  const amenity = String(tags.amenity || '').toLowerCase();
+  const highway = String(tags.highway || '').toLowerCase();
+  const railway = String(tags.railway || '').toLowerCase();
+  const station = String(tags.station || '').toLowerCase();
+  const pt = String(tags.public_transport || '').toLowerCase();
+  const healthcare = String(tags.healthcare || '').toLowerCase();
+  const office = String(tags.office || '').toLowerCase();
+  const building = String(tags.building || '').toLowerCase();
 
-      return {
-        id: `${el.type}_${el.id}`,
-        kind,
-        name: String(tags.name || tags['name:en'] || defaultName),
-        lat: Number(fLat),
-        lng: Number(fLng),
-        source: 'OpenStreetMap',
-      };
-    })
-    .filter((item): item is OsmFacilityItem => item !== null)
-    .slice(0, 35);
+  if (amenity === 'police') {
+    return { kind: 'POLICE', subType: 'police', defaultName: 'Police Station / Post (OSM)' };
+  }
+  if (amenity === 'hospital' || amenity === 'clinic' || amenity === 'doctors' || healthcare === 'hospital') {
+    return {
+      kind: 'HOSPITAL',
+      subType: amenity || 'hospital',
+      defaultName: amenity === 'clinic' ? 'Medical Clinic (OSM)' : 'Hospital / Emergency (OSM)',
+    };
+  }
+  if (amenity === 'pharmacy') {
+    return { kind: 'PHARMACY', subType: 'pharmacy', defaultName: 'Pharmacy (OSM)' };
+  }
+  if (amenity === 'toilets') {
+    return { kind: 'TOILET', subType: 'toilets', defaultName: 'Public Toilet (OSM)' };
+  }
+  if (amenity === 'fuel') {
+    return { kind: 'PETROL', subType: 'fuel', defaultName: 'Petrol / Fuel Station (OSM)' };
+  }
+  if (
+    highway === 'bus_stop' ||
+    amenity === 'bus_station' ||
+    ((pt === 'platform' || pt === 'stop_position') && String(tags.bus || '').toLowerCase() === 'yes')
+  ) {
+    return {
+      kind: 'BUS_STOP',
+      subType: amenity === 'bus_station' ? 'bus_station' : 'bus_stop',
+      defaultName: amenity === 'bus_station' ? 'Bus Station (OSM)' : 'Bus Stop (OSM)',
+    };
+  }
+  if (
+    station === 'subway' ||
+    railway === 'station' ||
+    railway === 'halt' ||
+    railway === 'subway_entrance' ||
+    amenity === 'ferry_terminal' ||
+    (pt === 'station' && (tags.subway === 'yes' || tags.train === 'yes' || tags.light_rail === 'yes'))
+  ) {
+    return {
+      kind: 'TRANSIT_RAIL',
+      subType: station === 'subway' ? 'metro_station' : railway || pt || 'station',
+      defaultName: station === 'subway' ? 'Metro Station (OSM)' : 'Railway / Metro Station (OSM)',
+    };
+  }
+  if (
+    amenity === 'townhall' ||
+    amenity === 'community_centre' ||
+    amenity === 'library' ||
+    amenity === 'courthouse' ||
+    amenity === 'post_office' ||
+    office === 'government' ||
+    building === 'public' ||
+    building === 'government'
+  ) {
+    return {
+      kind: 'PUBLIC_BUILDING',
+      subType: amenity || office || building || 'public_building',
+      defaultName: 'Public / Civic Building (OSM)',
+    };
+  }
+  return null;
+};
+
+export const parseOverpassElements = (
+  elements: any[],
+  centerLat: number,
+  centerLng: number,
+  requestedCategory?: OsmFacilityCategory | 'ALL'
+): OsmFacilityItem[] => {
+  const seenIds = new Set<string>();
+  const deduped: OsmFacilityItem[] = [];
+
+  for (const el of elements) {
+    const fLat = typeof el.lat === 'number' ? el.lat : el.center?.lat;
+    const fLng = typeof el.lon === 'number' ? el.lon : el.center?.lon;
+    if (!Number.isFinite(fLat) || !Number.isFinite(fLng)) continue;
+
+    const tags = el.tags || {};
+    const classified = classifyOverpassElement(tags);
+    if (!classified) continue;
+    if (requestedCategory && requestedCategory !== 'ALL' && classified.kind !== requestedCategory) {
+      continue;
+    }
+
+    const rawId = `${el.type}_${el.id}`;
+    if (seenIds.has(rawId)) continue;
+    seenIds.add(rawId);
+
+    const name = String(tags.name || tags['name:en'] || tags.ref || classified.defaultName).trim();
+    const address = formatOsmAddress(tags);
+    const distanceMeters = Math.round(haversineOsmMeters(centerLat, centerLng, Number(fLat), Number(fLng)));
+
+    // Deduplicate dual-tagged same-name nodes/platforms within 35 meters cleanly
+    const normalizedName = name.toLowerCase();
+    const existingDuplicate = deduped.find(
+      (existing) =>
+        existing.kind === classified.kind &&
+        existing.name.toLowerCase() === normalizedName &&
+        haversineOsmMeters(existing.lat, existing.lng, Number(fLat), Number(fLng)) < 35
+    );
+    if (existingDuplicate) {
+      if (!existingDuplicate.address && address) {
+        existingDuplicate.address = address;
+      }
+      continue;
+    }
+
+    deduped.push({
+      id: rawId,
+      kind: classified.kind,
+      subType: classified.subType,
+      name,
+      address,
+      openingHours: typeof tags.opening_hours === 'string' ? tags.opening_hours.trim() : null,
+      operator: typeof tags.operator === 'string' ? tags.operator.trim() : null,
+      lat: Number(fLat),
+      lng: Number(fLng),
+      distanceMeters,
+      source: 'OpenStreetMap',
+    });
+  }
+
+  return deduped.sort((a, b) => a.distanceMeters - b.distanceMeters).slice(0, 160);
+};
+
+const buildCategoryOverpassClauses = (
+  category: OsmFacilityCategory | 'ALL',
+  lat: number,
+  lng: number,
+  radius: number
+): string => {
+  const busR = Math.min(radius, 3000);
+  const blocks: Record<OsmFacilityCategory, string[]> = {
+    BUS_STOP: [
+      `node["highway"="bus_stop"](around:${busR},${lat},${lng});`,
+      `node["amenity"="bus_station"](around:${radius},${lat},${lng});`,
+      `way["amenity"="bus_station"](around:${radius},${lat},${lng});`,
+    ],
+    POLICE: [
+      `node["amenity"="police"](around:${radius},${lat},${lng});`,
+      `way["amenity"="police"](around:${radius},${lat},${lng});`,
+    ],
+    HOSPITAL: [
+      `node["amenity"~"^(hospital|clinic|doctors)$"](around:${radius},${lat},${lng});`,
+      `way["amenity"~"^(hospital|clinic)$"](around:${radius},${lat},${lng});`,
+    ],
+    PHARMACY: [
+      `node["amenity"="pharmacy"](around:${radius},${lat},${lng});`,
+      `way["amenity"="pharmacy"](around:${radius},${lat},${lng});`,
+    ],
+    TOILET: [
+      `node["amenity"="toilets"](around:${radius},${lat},${lng});`,
+      `way["amenity"="toilets"](around:${radius},${lat},${lng});`,
+    ],
+    TRANSIT_RAIL: [
+      `node["railway"~"^(station|halt|subway_entrance)$"](around:${radius},${lat},${lng});`,
+      `way["railway"="station"](around:${radius},${lat},${lng});`,
+      `node["station"="subway"](around:${radius},${lat},${lng});`,
+    ],
+    PETROL: [
+      `node["amenity"="fuel"](around:${radius},${lat},${lng});`,
+      `way["amenity"="fuel"](around:${radius},${lat},${lng});`,
+    ],
+    PUBLIC_BUILDING: [
+      `node["amenity"~"^(townhall|community_centre|library|courthouse|post_office)$"](around:${radius},${lat},${lng});`,
+      `way["amenity"~"^(townhall|community_centre|library|courthouse|post_office)$"](around:${radius},${lat},${lng});`,
+      `node["office"="government"](around:${radius},${lat},${lng});`,
+    ],
+  };
+
+  const lines =
+    category === 'ALL'
+      ? Object.values(blocks).flat()
+      : blocks[category] ?? [];
+
+  return `[out:json][timeout:10];\n(\n  ${lines.join('\n  ')}\n);\nout center 180;`;
+};
 
 /**
- * Query nearby police stations, hospitals, pharmacies, and transit hubs from
- * OpenStreetMap Overpass mirrors with grid caching, in-flight deduplication,
- * exponential backoff, and graceful degradation. Never fabricates facilities.
+ * Query nearby public facilities across 8 categories from OpenStreetMap Overpass mirrors
+ * with grid caching, in-flight deduplication, exponential backoff, and graceful degradation.
+ * Never fabricates facilities, addresses, or safe-zone claims.
  */
 export const lookupOsmSafetyFacilities = async (params: {
   lat: number;
   lng: number;
   radius: number;
+  category?: OsmFacilityCategory | 'ALL';
   forceRefresh?: boolean;
 }): Promise<OsmFacilitiesLookupResult> => {
-  const radius = Math.min(Math.max(Math.round(params.radius) || 2000, 300), 2500);
-  const key = buildFacilityCacheKey(params.lat, params.lng, radius);
+  const radius = Math.min(Math.max(Math.round(params.radius) || 2000, 300), 5000);
+  const category = params.category ?? 'ALL';
+  const key = buildFacilityCacheKey(params.lat, params.lng, radius, category);
   const now = Date.now();
   const cachedEntry = facilityCache.get(key);
 
@@ -151,8 +357,12 @@ export const lookupOsmSafetyFacilities = async (params: {
       cached: true,
       stale: false,
       retryable: false,
-      source: 'OpenStreetMap Infrastructure (Cached)',
-      facilities: cachedEntry.facilities,
+      source: 'OpenStreetMap Overpass (Cached)',
+      fetchedAt: new Date(cachedEntry.storedAt).toISOString(),
+      facilities: cachedEntry.facilities.map((f) => ({
+        ...f,
+        distanceMeters: Math.round(haversineOsmMeters(params.lat, params.lng, f.lat, f.lng)),
+      })),
     };
   }
 
@@ -164,9 +374,13 @@ export const lookupOsmSafetyFacilities = async (params: {
         cached: true,
         stale: true,
         retryable: true,
-        source: 'OpenStreetMap Infrastructure (Cached)',
-        facilities: cachedEntry.facilities,
-        notice: 'Showing recently cached safety infrastructure while map servers recover.',
+        source: 'OpenStreetMap Overpass (Cached)',
+        fetchedAt: new Date(cachedEntry.storedAt).toISOString(),
+        facilities: cachedEntry.facilities.map((f) => ({
+          ...f,
+          distanceMeters: Math.round(haversineOsmMeters(params.lat, params.lng, f.lat, f.lng)),
+        })),
+        notice: 'Showing recently cached OpenStreetMap places while Overpass servers recover.',
       };
     }
     return {
@@ -174,10 +388,11 @@ export const lookupOsmSafetyFacilities = async (params: {
       cached: false,
       stale: false,
       retryable: true,
-      source: 'OpenStreetMap Infrastructure',
+      source: 'OpenStreetMap Overpass',
+      fetchedAt: new Date(now).toISOString(),
       facilities: [],
       notice:
-        'Public safety infrastructure layer is momentarily busy. Community reports remain fully active.',
+        'OpenStreetMap Overpass servers are momentarily busy. Community safety reports remain active; retry in a moment.',
     };
   }
 
@@ -186,24 +401,10 @@ export const lookupOsmSafetyFacilities = async (params: {
     return existing;
   }
 
-  const busRadius = Math.min(radius, 1000);
-  const overpassQuery = `
-    [out:json][timeout:6];
-    (
-      node["amenity"="police"](around:${radius},${params.lat},${params.lng});
-      way["amenity"="police"](around:${radius},${params.lat},${params.lng});
-      node["amenity"="hospital"](around:${radius},${params.lat},${params.lng});
-      way["amenity"="hospital"](around:${radius},${params.lat},${params.lng});
-      node["amenity"="pharmacy"](around:${Math.min(radius, 1500)},${params.lat},${params.lng});
-      node["railway"="station"](around:${radius},${params.lat},${params.lng});
-      node["station"="subway"](around:${radius},${params.lat},${params.lng});
-      node["highway"="bus_stop"](around:${busRadius},${params.lat},${params.lng});
-    );
-    out center 35;
-  `.trim();
+  const overpassQuery = buildCategoryOverpassClauses(category, params.lat, params.lng, radius);
 
   const task = (async (): Promise<OsmFacilitiesLookupResult> => {
-    const backoffDelaysMs = [0, 250, 600];
+    const backoffDelaysMs = [0, 300, 700];
 
     for (let i = 0; i < OVERPASS_MIRRORS.length; i++) {
       if (backoffDelaysMs[i] > 0) {
@@ -217,11 +418,11 @@ export const lookupOsmSafetyFacilities = async (params: {
             method: 'POST',
             headers: {
               'Content-Type': 'application/x-www-form-urlencoded',
-              'User-Agent': 'AbhayaSakhi-SafetyPlatform/1.0',
+              'User-Agent': 'AbhayaSakhi-SafetyPlatform/1.0 (+https://abhayasakhi.onrender.com)',
             },
             body: `data=${encodeURIComponent(overpassQuery)}`,
           },
-          5500
+          7500
         );
 
         if (!upstream.ok) {
@@ -234,11 +435,12 @@ export const lookupOsmSafetyFacilities = async (params: {
           continue;
         }
 
-        const facilities = parseOverpassElements(elements);
+        const facilities = parseOverpassElements(elements, params.lat, params.lng, category);
+        const storedAt = Date.now();
         overpassCooldownUntil = 0;
         setBoundedMap(facilityCache, key, {
           facilities,
-          storedAt: Date.now(),
+          storedAt,
         });
 
         return {
@@ -246,7 +448,8 @@ export const lookupOsmSafetyFacilities = async (params: {
           cached: false,
           stale: false,
           retryable: false,
-          source: 'OpenStreetMap Infrastructure',
+          source: 'OpenStreetMap Overpass',
+          fetchedAt: new Date(storedAt).toISOString(),
           facilities,
         };
       } catch {
@@ -263,9 +466,13 @@ export const lookupOsmSafetyFacilities = async (params: {
         cached: true,
         stale: true,
         retryable: true,
-        source: 'OpenStreetMap Infrastructure (Cached)',
-        facilities: cachedEntry.facilities,
-        notice: 'Showing recently cached infrastructure while live map servers recover.',
+        source: 'OpenStreetMap Overpass (Cached)',
+        fetchedAt: new Date(cachedEntry.storedAt).toISOString(),
+        facilities: cachedEntry.facilities.map((f) => ({
+          ...f,
+          distanceMeters: Math.round(haversineOsmMeters(params.lat, params.lng, f.lat, f.lng)),
+        })),
+        notice: 'Showing stale cached OpenStreetMap places while Overpass servers recover.',
       };
     }
 
@@ -274,10 +481,11 @@ export const lookupOsmSafetyFacilities = async (params: {
       cached: false,
       stale: false,
       retryable: true,
-      source: 'OpenStreetMap Infrastructure',
+      source: 'OpenStreetMap Overpass',
+      fetchedAt: new Date().toISOString(),
       facilities: [],
       notice:
-        'Public safety infrastructure data is temporarily unavailable. Community reports remain active.',
+        'OpenStreetMap Overpass data is temporarily unavailable. Community reports remain active; retry shortly.',
     };
   })();
 

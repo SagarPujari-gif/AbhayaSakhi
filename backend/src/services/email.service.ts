@@ -1537,6 +1537,70 @@ ${params.requesterName.trim()} marked their recent Emergency SOS event as RESOLV
   });
 };
 
+/**
+ * Sends a privacy-redacted Nearby Verified Helper assistance notification email.
+ * Never exposes full profile details, phone number, email, or exact coordinates prior to helper acceptance.
+ */
+export const sendNearbyHelpAlertEmail = async (params: {
+  helperEmail: string;
+  helperName: string;
+  approximateAreaLabel: string;
+  expiresAtIso: string;
+  reviewUrl: string;
+}): Promise<SendEmailResult> => {
+  const normalizedHelper = params.helperEmail.toLowerCase().trim();
+  const safeHelper = escapeHtml(params.helperName.trim() || 'Verified Helper');
+  const safeArea = escapeHtml(params.approximateAreaLabel);
+  const expStr = new Date(params.expiresAtIso).toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Kolkata',
+  });
+
+  const htmlContent = `
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>AbhayaSakhi Nearby Verified Help Alert</title></head>
+<body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#f8fafc;margin:0;padding:0;color:#0f172a;">
+  <div style="max-width:560px;margin:28px auto;background:#ffffff;border:1px solid #fecaca;border-radius:12px;overflow:hidden;">
+    <div style="background:#b91c1c;color:#ffffff;padding:20px 28px;">
+      <h1 style="margin:0;font-size:19px;">Nearby Emergency Assistance Requested (Within 1 km)</h1>
+    </div>
+    <div style="padding:28px;line-height:1.6;font-size:14px;color:#334155;">
+      <p style="margin-top:0;font-weight:600;color:#0f172a;">Hello ${safeHelper},</p>
+      <p>
+        An AbhayaSakhi user nearby (<strong>${safeArea}</strong>) has requested assistance from verified community helpers.
+      </p>
+      <p style="font-size:13px;color:#64748b;">
+        For safety and privacy, personal details and precise coordinates remain hidden until you explicitly review and accept the request inside your signed-in Nearby Help console. Expires at ${escapeHtml(expStr)} IST.
+      </p>
+      <p style="margin:24px 0;">
+        <a href="${escapeHtml(params.reviewUrl)}" style="display:inline-block;padding:12px 20px;background:#116B68;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">
+          Open Nearby Help Console
+        </a>
+      </p>
+    </div>
+  </div>
+</body>
+</html>
+  `.trim();
+
+  const plainTextContent = `
+Nearby Emergency Assistance Requested (Within 1 km)
+
+Hello ${params.helperName.trim()},
+An AbhayaSakhi user nearby (${params.approximateAreaLabel}) requested assistance from verified helpers.
+Review or respond before ${expStr} IST: ${params.reviewUrl}
+  `.trim();
+
+  return dispatchEmail({
+    recipientEmail: normalizedHelper,
+    subject: 'AbhayaSakhi Alert — Nearby emergency help requested within 1 km',
+    html: htmlContent,
+    text: plainTextContent,
+  });
+};
+
 export type JourneyEmailEventType =
   | 'STARTED'
   | 'LOCATION_GRANTED'

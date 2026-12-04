@@ -1,5 +1,11 @@
 export type UserRole = 'USER' | 'MODERATOR' | 'ADMIN';
 
+export interface AdminUserNearbyHelperSummary {
+  optedIn: boolean;
+  verificationStatus: 'PENDING' | 'VERIFIED' | 'SUSPENDED';
+  availabilityStatus: 'OFFLINE' | 'AVAILABLE' | 'BUSY';
+}
+
 export interface User {
   id: string;
   fullName: string;
@@ -14,6 +20,7 @@ export interface User {
   isVerified?: boolean;
   emailVerifiedAt?: string | null;
   termsAcceptedAt?: string | null;
+  nearbyHelper?: AdminUserNearbyHelperSummary | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -221,17 +228,24 @@ export interface WebPushStatus {
   configured: boolean;
   publicKey: string | null;
   reason: string;
+  schemaReady?: boolean;
+  sosRealtimeSchemaReady?: boolean;
 }
+
+export type EmergencyLocationSharingState = 'OFF' | 'LIVE' | 'STOPPED';
 
 export interface EmergencyEvent {
   id: string;
   status: EmergencyEventStatus;
   wantsOfficial112: boolean;
   shareLocation: boolean;
+  locationSharingState?: EmergencyLocationSharingState;
   locationLat: number | null;
   locationLng: number | null;
   locationAccuracyMeters: number | null;
   locationLabel: string | null;
+  locationUpdatedAt?: string | null;
+  locationRevokedAt?: string | null;
   note: string | null;
   activatedAt: string;
   dispatchedAt: string | null;
@@ -274,10 +288,72 @@ export interface IneligibleContact {
   reasons: string[];
 }
 
+export interface NearbyHelperProfile {
+  userId: string;
+  optedIn: boolean;
+  verificationStatus: 'PENDING' | 'VERIFIED' | 'SUSPENDED';
+  availabilityStatus: 'OFFLINE' | 'AVAILABLE' | 'BUSY';
+  hasStandbyLocation: boolean;
+  locationUpdatedAt: string | null;
+  consentAcceptedAt: string | null;
+  schemaReady: boolean;
+}
+
+export interface NearbyHelpMessage {
+  id: string;
+  senderRole: 'OWNER' | 'HELPER';
+  senderLabel: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface NearbyHelpRequestOwnerView {
+  id: string;
+  eventId: string;
+  status: 'SEARCHING' | 'ACCEPTED' | 'CANCELLED' | 'RESOLVED' | 'EXPIRED';
+  radiusMeters: number;
+  helperNotifiedCount: number;
+  shareOwnerName: boolean;
+  shareOwnerPhone: boolean;
+  sharePreciseLocationAfterAccept: boolean;
+  acceptedHelper: {
+    userId: string;
+    firstName: string;
+    acceptedAt: string;
+    helperNote: string | null;
+  } | null;
+  expiresAt: string;
+  createdAt: string;
+  noHelpersMessage: string | null;
+  messages: NearbyHelpMessage[];
+}
+
+export interface NearbyHelpOfferHelperView {
+  offerId: string;
+  requestId: string;
+  status: 'NOTIFIED' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED' | 'REVOKED';
+  requestStatus: 'SEARCHING' | 'ACCEPTED' | 'CANCELLED' | 'RESOLVED' | 'EXPIRED';
+  distanceMeters: number;
+  approximateAreaLabel: string;
+  expiresAt: string;
+  createdAt: string;
+  acceptedAt: string | null;
+  ownerDisplayName: string | null;
+  ownerPhone: string | null;
+  preciseLocation: {
+    lat: number;
+    lng: number;
+    accuracyMeters: number | null;
+    updatedAt: string;
+  } | null;
+  messages: NearbyHelpMessage[];
+}
+
 export interface EligibleContactsResponse {
   eligibleContacts: EligibleContact[];
   ineligibleContacts: IneligibleContact[];
   activeEvent: EmergencyEvent | null;
+  nearbyHelpRequest?: NearbyHelpRequestOwnerView | null;
   smsProviderConfigured: boolean;
   smsProviderStatus?: SmsProviderStatus;
   emailChannelConfigured: boolean;
@@ -297,6 +373,7 @@ export interface CreateEmergencyEventInput {
 }
 
 export interface EmergencyAckPreview {
+  recipientId?: string;
   eventId?: string;
   requesterName: string;
   requesterPhone?: string | null;
@@ -307,6 +384,9 @@ export interface EmergencyAckPreview {
   note: string | null;
   alreadyAcknowledged: boolean;
   acknowledgedAt: string | null;
+  locationSharingState?: EmergencyLocationSharingState;
+  canViewLocation?: boolean;
+  locationUpdatedAt?: string | null;
   locationLat?: number | null;
   locationLng?: number | null;
   locationAccuracyMeters?: number | null;
@@ -523,12 +603,27 @@ export interface GeocodeResult {
   type: string;
 }
 
+export type OsmSafetyFacilityKind =
+  | 'BUS_STOP'
+  | 'POLICE'
+  | 'HOSPITAL'
+  | 'PHARMACY'
+  | 'TOILET'
+  | 'TRANSIT_RAIL'
+  | 'PETROL'
+  | 'PUBLIC_BUILDING';
+
 export interface OsmSafetyFacility {
   id: string;
-  kind: 'POLICE' | 'HOSPITAL' | 'PHARMACY' | 'TRANSIT';
+  kind: OsmSafetyFacilityKind;
+  subType?: string;
   name: string;
+  address?: string | null;
+  openingHours?: string | null;
+  operator?: string | null;
   lat: number;
   lng: number;
+  distanceMeters?: number;
   source: string;
 }
 

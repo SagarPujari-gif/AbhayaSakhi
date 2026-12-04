@@ -11,6 +11,7 @@ import { DashboardPage } from '../pages/DashboardPage';
 import { JourneyGuardianPage } from '../pages/JourneyGuardianPage';
 import { TrustedContactsPage } from '../pages/TrustedContactsPage';
 import { EmergencySupportPage } from '../pages/EmergencySupportPage';
+import { NearbyHelpPage } from '../pages/NearbyHelpPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { CommunitySafetyMapPage } from '../pages/CommunitySafetyMapPage';
 import { PrivacyPage } from '../pages/PrivacyPage';
@@ -136,6 +137,14 @@ export const AppRoutes: React.FC = () => {
             element={
               <AppLayout>
                 <EmergencySupportPage />
+              </AppLayout>
+            }
+          />
+          <Route
+            path="/nearby-help"
+            element={
+              <AppLayout>
+                <NearbyHelpPage />
               </AppLayout>
             }
           />

@@ -47,10 +47,15 @@ import type {
   SafetyMapReportsResponse,
   GeocodeResult,
   OsmSafetyFacility,
+  OsmSafetyFacilityKind,
   SafeExitRouteResult,
   LiveSosAlert,
   SafePushSubscription,
   WebPushStatus,
+  NearbyHelperProfile,
+  NearbyHelpRequestOwnerView,
+  NearbyHelpOfferHelperView,
+  NearbyHelpMessage,
 } from '../types/auth';
 
 const API_AUTH = '/api/auth';
@@ -669,6 +674,27 @@ export async function getAdminUsersApi(query?: AdminUserQuery): Promise<AdminUse
   }
 }
 
+export async function adminUpdateHelperVerificationApi(
+  userId: string,
+  verificationStatus: 'PENDING' | 'VERIFIED' | 'SUSPENDED'
+): Promise<WorkspaceResult<NearbyHelperProfile>> {
+  try {
+    const response = await apiFetch(`${API_ADMIN}/users/${userId}/helper-verification`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ verificationStatus }),
+    });
+    if (!response.ok) {
+      const errorData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errorData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: data.profile as NearbyHelperProfile, message: data.message };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to update helper verification status.' };
+  }
+}
+
 /**
  * Admin: Update a user's role.
  * Connects to PATCH /api/admin/users/:id/role
@@ -1271,6 +1297,7 @@ export async function resolveEmergencyEventApi(
 ): Promise<
   WorkspaceResult<{
     event: EmergencyEvent;
+    alreadyResolved?: boolean;
     resolvedUpdateSentCount: number;
     resolvedUpdateFailedCount: number;
   }>
@@ -1290,6 +1317,7 @@ export async function resolveEmergencyEventApi(
       success: true,
       data: {
         event: data.event as EmergencyEvent,
+        alreadyResolved: Boolean(data.alreadyResolved),
         resolvedUpdateSentCount: data.resolvedUpdateSentCount ?? 0,
         resolvedUpdateFailedCount: data.resolvedUpdateFailedCount ?? 0,
       },
@@ -1300,6 +1328,53 @@ export async function resolveEmergencyEventApi(
       success: false,
       error: err?.message || 'Unable to mark emergency event resolved.',
     };
+  }
+}
+
+export async function updateEmergencyLocationApi(
+  eventId: string,
+  payload: {
+    lat: number;
+    lng: number;
+    accuracyMeters?: number | null;
+    clientTimestamp?: string | null;
+  }
+): Promise<WorkspaceResult<{ deduplicated: boolean; event: EmergencyEvent }>> {
+  try {
+    const response = await apiFetch(`${API_EMERGENCY}/events/${eventId}/location`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errorData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errorData, response.status) };
+    }
+    const data = await response.json();
+    return {
+      success: true,
+      data: { deduplicated: Boolean(data.deduplicated), event: data.event as EmergencyEvent },
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to send live SOS location update.' };
+  }
+}
+
+export async function stopEmergencyLocationApi(
+  eventId: string
+): Promise<WorkspaceResult<EmergencyEvent>> {
+  try {
+    const response = await apiFetch(`${API_EMERGENCY}/events/${eventId}/location/stop`, {
+      method: 'POST',
+    });
+    if (!response.ok) {
+      const errorData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errorData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: data.event as EmergencyEvent, message: data.message };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to stop live SOS location sharing.' };
   }
 }
 
@@ -1322,7 +1397,13 @@ export async function getEmergencyEventsApi(): Promise<WorkspaceResult<Emergency
 
 export async function getEmergencyEventByIdApi(
   eventId: string
-): Promise<WorkspaceResult<{ event: EmergencyEvent; attempts: EmergencyAttempt[] }>> {
+): Promise<
+  WorkspaceResult<{
+    event: EmergencyEvent;
+    attempts: EmergencyAttempt[];
+    nearbyHelpRequest?: NearbyHelpRequestOwnerView | null;
+  }>
+> {
   try {
     const response = await apiFetch(`${API_EMERGENCY}/events/${eventId}`, { method: 'GET' });
     if (!response.ok) {
@@ -1332,7 +1413,11 @@ export async function getEmergencyEventByIdApi(
     const data = await response.json();
     return {
       success: true,
-      data: { event: data.event as EmergencyEvent, attempts: data.attempts as EmergencyAttempt[] },
+      data: {
+        event: data.event as EmergencyEvent,
+        attempts: data.attempts as EmergencyAttempt[],
+        nearbyHelpRequest: (data.nearbyHelpRequest ?? null) as NearbyHelpRequestOwnerView | null,
+      },
     };
   } catch (err: any) {
     return {
@@ -1951,7 +2036,8 @@ export async function getOsmSafetyFacilitiesApi(
   lat: number,
   lng: number,
   radius = 2000,
-  forceRefresh = false
+  forceRefresh = false,
+  category: OsmSafetyFacilityKind | 'ALL' = 'ALL'
 ): Promise<
   WorkspaceResult<{
     available: boolean;
@@ -1959,14 +2045,17 @@ export async function getOsmSafetyFacilitiesApi(
     stale: boolean;
     retryable: boolean;
     source: string;
+    fetchedAt?: string;
     facilities: OsmSafetyFacility[];
     reason?: string;
+    disclaimer?: string;
   }>
 > {
   try {
     const refreshParam = forceRefresh ? '&refresh=1' : '';
+    const categoryParam = category && category !== 'ALL' ? `&category=${encodeURIComponent(category)}` : '';
     const response = await apiFetch(
-      `/api/safety-map/facilities?lat=${lat}&lng=${lng}&radius=${radius}${refreshParam}`,
+      `/api/safety-map/facilities?lat=${lat}&lng=${lng}&radius=${radius}${categoryParam}${refreshParam}`,
       { method: 'GET' }
     );
     if (!response.ok) {
@@ -1981,13 +2070,15 @@ export async function getOsmSafetyFacilitiesApi(
         cached: Boolean(data.cached),
         stale: Boolean(data.stale),
         retryable: data.retryable !== false,
-        source: String(data.source || 'OpenStreetMap Infrastructure'),
+        source: String(data.source || 'OpenStreetMap Overpass'),
+        fetchedAt: data.fetchedAt,
         facilities: (data.facilities || []) as OsmSafetyFacility[],
         reason: data.reason,
+        disclaimer: data.disclaimer,
       },
     };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Unable to fetch nearby infrastructure.' };
+    return { success: false, error: err?.message || 'Unable to fetch nearby public places.' };
   }
 }
 
@@ -2040,6 +2131,11 @@ export async function getWebPushStatusApi(): Promise<WorkspaceResult<WebPushStat
         configured: Boolean(data.configured),
         publicKey: data.publicKey ?? null,
         reason: String(data.reason || ''),
+        schemaReady: typeof data.schemaReady === 'boolean' ? data.schemaReady : undefined,
+        sosRealtimeSchemaReady:
+          typeof data.sosRealtimeSchemaReady === 'boolean'
+            ? data.sosRealtimeSchemaReady
+            : undefined,
       },
     };
   } catch (err: any) {
@@ -2157,5 +2253,204 @@ export async function acknowledgeEmergencyForUserApi(
     return { success: true, data, message: data.message };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Unable to confirm alert acknowledgement.' };
+  }
+}
+
+// -----------------------------------------------------------------
+// Nearby Verified Helpers (1 km Radius) APIs
+// -----------------------------------------------------------------
+
+const API_NEARBY_HELP = '/api/nearby-help';
+
+export async function getNearbyHelperProfileApi(): Promise<WorkspaceResult<NearbyHelperProfile>> {
+  try {
+    const response = await apiFetch(`${API_NEARBY_HELP}/helper/profile`, { method: 'GET' });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: data.profile as NearbyHelperProfile };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to load Nearby Helper profile.' };
+  }
+}
+
+export async function updateNearbyHelperProfileApi(payload: {
+  optedIn: boolean;
+  availabilityStatus: 'OFFLINE' | 'AVAILABLE' | 'BUSY';
+  consentAccepted: boolean;
+  lat?: number | null;
+  lng?: number | null;
+  accuracyMeters?: number | null;
+  clearLocation?: boolean;
+}): Promise<WorkspaceResult<NearbyHelperProfile>> {
+  try {
+    const response = await apiFetch(`${API_NEARBY_HELP}/helper/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: data.profile as NearbyHelperProfile, message: data.message };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to update Nearby Helper preferences.' };
+  }
+}
+
+export async function createNearbyHelpRequestApi(payload: {
+  eventId: string;
+  lat: number;
+  lng: number;
+  accuracyMeters?: number | null;
+  shareOwnerName: boolean;
+  shareOwnerPhone: boolean;
+  sharePreciseLocationAfterAccept: boolean;
+  consentAccepted: boolean;
+}): Promise<WorkspaceResult<{ alreadyExists: boolean; request: NearbyHelpRequestOwnerView }>> {
+  try {
+    const response = await apiFetch(`${API_NEARBY_HELP}/requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return {
+      success: true,
+      data: {
+        alreadyExists: Boolean(data.alreadyExists),
+        request: data.request as NearbyHelpRequestOwnerView,
+      },
+      message: data.message,
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to create nearby helper request.' };
+  }
+}
+
+export async function getOwnerNearbyHelpByEventApi(
+  eventId: string
+): Promise<WorkspaceResult<NearbyHelpRequestOwnerView | null>> {
+  try {
+    const response = await apiFetch(`${API_NEARBY_HELP}/requests/by-event/${encodeURIComponent(eventId)}`, {
+      method: 'GET',
+    });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: (data.request ?? null) as NearbyHelpRequestOwnerView | null };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to fetch nearby helper request.' };
+  }
+}
+
+export async function cancelNearbyHelpRequestApi(requestId: string): Promise<WorkspaceResult<null>> {
+  try {
+    const response = await apiFetch(`${API_NEARBY_HELP}/requests/${encodeURIComponent(requestId)}/cancel`, {
+      method: 'POST',
+    });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: null, message: data.message };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to cancel nearby helper request.' };
+  }
+}
+
+export async function postNearbyHelpMessageApi(
+  requestId: string,
+  message: string
+): Promise<WorkspaceResult<NearbyHelpMessage>> {
+  try {
+    const response = await apiFetch(`${API_NEARBY_HELP}/requests/${encodeURIComponent(requestId)}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message }),
+    });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: data.messageItem as NearbyHelpMessage };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to send message.' };
+  }
+}
+
+export async function getHelperOffersApi(): Promise<
+  WorkspaceResult<{ profile: NearbyHelperProfile; offers: NearbyHelpOfferHelperView[] }>
+> {
+  try {
+    const response = await apiFetch(`${API_NEARBY_HELP}/offers`, { method: 'GET' });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return {
+      success: true,
+      data: {
+        profile: data.profile as NearbyHelperProfile,
+        offers: (data.offers || []) as NearbyHelpOfferHelperView[],
+      },
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to load nearby helper offers.' };
+  }
+}
+
+export async function acceptHelperOfferApi(
+  offerId: string,
+  note?: string
+): Promise<WorkspaceResult<{ requestId: string }>> {
+  try {
+    const response = await apiFetch(`${API_NEARBY_HELP}/offers/${encodeURIComponent(offerId)}/accept`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(note ? { note } : {}),
+    });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: { requestId: data.requestId }, message: data.message };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to accept assistance request.' };
+  }
+}
+
+export async function declineHelperOfferApi(
+  offerId: string,
+  note?: string
+): Promise<WorkspaceResult<null>> {
+  try {
+    const response = await apiFetch(`${API_NEARBY_HELP}/offers/${encodeURIComponent(offerId)}/decline`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(note ? { note } : {}),
+    });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: null, message: data.message };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to decline assistance request.' };
   }
 }

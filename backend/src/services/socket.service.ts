@@ -13,6 +13,7 @@ import {
   getActiveJourneyRecipients,
   getRecipientLiveJourneyView,
 } from '../models/journey.model';
+import { getEmergencyAckPreview } from '../models/emergency.model';
 import { pool } from '../config/database';
 
 let ioInstance: SocketIOServer | null = null;
@@ -23,6 +24,8 @@ const ownerRoom = (journeyId: string) => `journey:${journeyId}:owner`;
 const recipientRoom = (journeyId: string, recipientId: string) =>
   `journey:${journeyId}:recipient:${recipientId}`;
 const userSosRoom = (userId: string) => `user:${userId}`;
+const sosEventRoom = (eventId: string) => `sos-event:${eventId}`;
+const sosAckRoom = (recipientId: string) => `sos-ack:${recipientId}`;
 
 export const registerUserSocketConnectHandler = (handler: UserConnectSyncHandler): void => {
   userSocketConnectHandler = handler;
@@ -62,10 +65,27 @@ export const initializeSocketServer = (
         typeof socket.handshake.auth?.recipientToken === 'string'
           ? socket.handshake.auth.recipientToken.trim()
           : '';
+      const ackToken =
+        typeof socket.handshake.auth?.ackToken === 'string'
+          ? socket.handshake.auth.ackToken.trim()
+          : '';
       const journeyIdParam =
         typeof socket.handshake.auth?.journeyId === 'string'
           ? socket.handshake.auth.journeyId.trim()
           : '';
+
+      if (ackToken) {
+        const preview = await getEmergencyAckPreview(ackToken);
+        if (!preview.valid) {
+          next(new Error(preview.error));
+          return;
+        }
+        socket.data.role = 'sos-recipient';
+        socket.data.eventId = preview.acknowledgement.eventId;
+        socket.data.recipientId = preview.acknowledgement.recipientId;
+        next();
+        return;
+      }
 
       if (recipientToken) {
         const viewRes = await getRecipientLiveJourneyView(recipientToken);
@@ -149,6 +169,13 @@ export const initializeSocketServer = (
       socket.data.recipientId
     ) {
       void socket.join(recipientRoom(socket.data.journeyId, socket.data.recipientId));
+    } else if (
+      socket.data.role === 'sos-recipient' &&
+      socket.data.eventId &&
+      socket.data.recipientId
+    ) {
+      void socket.join(sosEventRoom(socket.data.eventId));
+      void socket.join(sosAckRoom(socket.data.recipientId));
     }
   });
 
@@ -317,10 +344,80 @@ export const emitSosAlertToUser = async (
 
 export const emitSosClearedToUser = (
   userId: string,
-  payload: { eventId: string; recipientId?: string; reason: 'ACKNOWLEDGED' | 'RESOLVED' | 'CANCELLED' | 'EXPIRED' }
+  payload: {
+    eventId: string;
+    recipientId?: string;
+    reason: 'ACKNOWLEDGED' | 'RESOLVED' | 'CANCELLED' | 'EXPIRED';
+    resolvedAt?: string | null;
+  }
 ): void => {
   if (!ioInstance) return;
   ioInstance.to(userSosRoom(userId)).emit('sos:cleared', payload);
+};
+
+export const emitSosClearedToEventRooms = (
+  eventId: string,
+  payload: {
+    eventId: string;
+    reason: 'RESOLVED' | 'CANCELLED' | 'EXPIRED';
+    resolvedAt?: string | null;
+  }
+): void => {
+  if (!ioInstance) return;
+  ioInstance.to(sosEventRoom(eventId)).emit('sos:cleared', payload);
+};
+
+export interface SosLiveLocationBroadcastPayload {
+  eventId: string;
+  sharingState: 'OFF' | 'LIVE' | 'STOPPED';
+  lat: number | null;
+  lng: number | null;
+  accuracyMeters: number | null;
+  updatedAt: string;
+  mapUrl: string | null;
+}
+
+export const emitSosLocationToAuthorizedRooms = (params: {
+  ownerUserId: string;
+  recipientUserIds: string[];
+  recipientIds: string[];
+  acceptedHelperUserId?: string | null;
+  payload: SosLiveLocationBroadcastPayload;
+}): void => {
+  if (!ioInstance) return;
+  ioInstance.to(userSosRoom(params.ownerUserId)).emit('sos:location', params.payload);
+  for (const uid of params.recipientUserIds) {
+    ioInstance.to(userSosRoom(uid)).emit('sos:location', params.payload);
+  }
+  for (const rid of params.recipientIds) {
+    ioInstance.to(sosAckRoom(rid)).emit('sos:location', params.payload);
+  }
+  if (params.acceptedHelperUserId) {
+    ioInstance.to(userSosRoom(params.acceptedHelperUserId)).emit('sos:location', params.payload);
+  }
+};
+
+export const emitNearbyHelpRequestToUser = (
+  helperUserId: string,
+  payload: {
+    offerId: string;
+    requestId: string;
+    distanceMeters: number;
+    approximateAreaLabel: string;
+    expiresAt: string;
+  }
+): void => {
+  if (!ioInstance) return;
+  ioInstance.to(userSosRoom(helperUserId)).emit('nearby-help:request', payload);
+};
+
+export const emitNearbyHelpStatusToUser = (
+  targetUserId: string,
+  eventName: 'nearby-help:accepted' | 'nearby-help:cleared' | 'nearby-help:message',
+  payload: Record<string, unknown>
+): void => {
+  if (!ioInstance) return;
+  ioInstance.to(userSosRoom(targetUserId)).emit(eventName, payload);
 };
 
 export const emitSosStatusToOwner = (

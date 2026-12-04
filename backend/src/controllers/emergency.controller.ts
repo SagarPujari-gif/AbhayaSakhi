@@ -18,8 +18,11 @@ import {
   getEmergencySchemaCapabilities,
   resolveEmergencyEvent,
   resolveVerifiedContactEmailByToken,
+  stopEmergencyEventLocationSharing,
+  updateEmergencyEventLocation,
   updateSmsDeliveryStatusFromWebhook,
 } from '../models/emergency.model';
+import { getOwnerNearbyHelpRequestByEvent } from '../models/nearbyHelpers.model';
 import {
   listActiveSubscriptionsForOwner,
   PushSchemaPendingError,
@@ -27,6 +30,7 @@ import {
   upsertPushSubscription,
 } from '../models/pushSubscription.model';
 import {
+  broadcastSosLocationUpdate,
   deliverPendingSosAlertsForConnectedUser,
   enqueueEmergencyDispatch,
   notifySosClearedForEvent,
@@ -53,6 +57,13 @@ const createEventSchema = z.object({
 
 const resolveEventSchema = z.object({
   notifyRecipients: z.boolean().default(false),
+});
+
+const sosLocationUpdateSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  accuracyMeters: z.number().min(0).max(100000).optional().nullable(),
+  clientTimestamp: z.string().datetime().optional().nullable(),
 });
 
 const ackSchema = z.object({
@@ -89,6 +100,10 @@ export const getEligibleContacts = async (
     const activeEvent =
       events.find((e) => e.status !== 'RESOLVED' && e.status !== 'CANCELLED') ?? null;
 
+    const nearbyHelpRequest = activeEvent
+      ? await getOwnerNearbyHelpRequestByEvent(userId, activeEvent.id).catch(() => null)
+      : null;
+
     const smsProviderStatus = getSmsProviderStatus('SOS');
 
     res.status(200).json({
@@ -96,6 +111,7 @@ export const getEligibleContacts = async (
       eligibleContacts,
       ineligibleContacts,
       activeEvent,
+      nearbyHelpRequest,
       smsProviderConfigured: smsProviderStatus.configured,
       smsProviderStatus,
       emailChannelConfigured: true,
@@ -264,12 +280,24 @@ export const postResolveEmergencyEvent = async (
       return;
     }
 
+    if (result.alreadyResolved) {
+      res.status(200).json({
+        status: 'ok',
+        alreadyResolved: true,
+        message: 'This emergency event has already been marked as resolved.',
+        event: result.event,
+        resolvedUpdateSentCount: 0,
+        resolvedUpdateFailedCount: 0,
+      });
+      return;
+    }
+
     let resolvedUpdateSentCount = 0;
     let resolvedUpdateFailedCount = 0;
+    const owner = await findUserById(userId);
+    const requesterName = owner?.full_name || 'AbhayaSakhi User';
 
     if (parsed.data.notifyRecipients && result.deliveredRecipients.length > 0) {
-      const owner = await findUserById(userId);
-      const requesterName = owner?.full_name || 'AbhayaSakhi User';
       const resolvedIso = result.event.resolvedAt || new Date().toISOString();
 
       const outcomes = await Promise.all(
@@ -293,11 +321,18 @@ export const postResolveEmergencyEvent = async (
       eventId: result.event.id,
       ownerUserId: userId,
       reason: 'RESOLVED',
+      resolvedAt: result.event.resolvedAt,
+      requesterName,
+      notifyViaPush: parsed.data.notifyRecipients,
     });
 
     res.status(200).json({
       status: 'ok',
-      message: 'Emergency event marked as resolved.',
+      alreadyResolved: false,
+      message:
+        parsed.data.notifyRecipients && resolvedUpdateFailedCount > 0 && resolvedUpdateSentCount === 0
+          ? 'Emergency event marked resolved, but safe-status email updates could not be sent.'
+          : 'Emergency event marked as resolved.',
       event: result.event,
       resolvedUpdateSentCount,
       resolvedUpdateFailedCount,
@@ -347,10 +382,124 @@ export const getEmergencyEventById = async (
       return;
     }
 
+    const nearbyHelpRequest = await getOwnerNearbyHelpRequestByEvent(userId, eventId).catch(() => null);
+
     res.status(200).json({
       status: 'ok',
       event: details.event,
       attempts: details.attempts,
+      nearbyHelpRequest,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// -----------------------------------------------------------------
+// POST /api/emergency/events/:id/location & /location/stop
+// -----------------------------------------------------------------
+
+export const postUpdateEmergencyLocation = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const userId = (req as any).userId as string;
+    const eventId = req.params.id;
+    if (!UUID_REGEX.test(eventId)) {
+      res.status(400).json({ status: 'error', error: 'Invalid emergency event ID format' });
+      return;
+    }
+
+    const parsed = sosLocationUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const result = await updateEmergencyEventLocation(userId, eventId, {
+      lat: parsed.data.lat,
+      lng: parsed.data.lng,
+      accuracyMeters: parsed.data.accuracyMeters ?? null,
+      clientTimestamp: parsed.data.clientTimestamp ? new Date(parsed.data.clientTimestamp) : null,
+    });
+
+    if (!result.success) {
+      const code = result.code === 'NOT_FOUND' ? 404 : result.code === 'SHARING_STOPPED' ? 409 : 400;
+      res.status(code).json({ status: 'error', code: result.code, error: result.error });
+      return;
+    }
+
+    if (!result.deduplicated) {
+      const helpReq = await getOwnerNearbyHelpRequestByEvent(userId, eventId).catch(() => null);
+      const acceptedHelperUserId =
+        helpReq &&
+        helpReq.status === 'ACCEPTED' &&
+        helpReq.sharePreciseLocationAfterAccept &&
+        helpReq.acceptedHelper
+          ? helpReq.acceptedHelper.userId
+          : null;
+
+      await broadcastSosLocationUpdate({
+        eventId: result.event.id,
+        ownerUserId: userId,
+        sharingState: result.event.locationSharingState,
+        lat: result.event.locationLat,
+        lng: result.event.locationLng,
+        accuracyMeters: result.event.locationAccuracyMeters,
+        updatedAt: result.event.locationUpdatedAt || new Date().toISOString(),
+        recipients: result.permittedRecipientEmails,
+        acceptedHelperUserId,
+      });
+    }
+
+    res.status(200).json({
+      status: 'ok',
+      deduplicated: result.deduplicated,
+      event: result.event,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const postStopEmergencyLocation = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const userId = (req as any).userId as string;
+    const eventId = req.params.id;
+    if (!UUID_REGEX.test(eventId)) {
+      res.status(400).json({ status: 'error', error: 'Invalid emergency event ID format' });
+      return;
+    }
+
+    const result = await stopEmergencyEventLocationSharing(userId, eventId);
+    if (!result.success) {
+      res.status(404).json({ status: 'error', error: result.error });
+      return;
+    }
+
+    const helpReq = await getOwnerNearbyHelpRequestByEvent(userId, eventId).catch(() => null);
+    await broadcastSosLocationUpdate({
+      eventId: result.event.id,
+      ownerUserId: userId,
+      sharingState: 'STOPPED',
+      lat: null,
+      lng: null,
+      accuracyMeters: null,
+      updatedAt: result.event.locationRevokedAt || new Date().toISOString(),
+      recipients: result.recipientEmails,
+      acceptedHelperUserId: helpReq?.acceptedHelper?.userId ?? null,
+    });
+
+    res.status(200).json({
+      status: 'ok',
+      message: 'Live SOS location sharing stopped and coordinates cleared.',
+      event: result.event,
     });
   } catch (err) {
     next(err);
@@ -637,14 +786,26 @@ export const getMyPushSubscriptionsController = async (
   try {
     const userId = (req as any).userId as string;
     const user = await findUserById(userId);
-    const subscriptions = await listActiveSubscriptionsForOwner({
-      userId,
-      contactEmail: user?.email ?? null,
-    });
+    const [subscriptions, caps] = await Promise.all([
+      listActiveSubscriptionsForOwner({
+        userId,
+        contactEmail: user?.email ?? null,
+      }),
+      getEmergencySchemaCapabilities(),
+    ]);
+    const push = getWebPushStatus();
     res.status(200).json({
       status: 'ok',
       subscriptions,
-      pushStatus: getWebPushStatus(),
+      pushStatus: {
+        configured: push.configured,
+        publicKey: push.publicKey,
+        reason: caps.hasPushSubscriptionsTable
+          ? push.reason
+          : 'Database Migration 016 is pending before browser push subscriptions can be registered.',
+        schemaReady: caps.hasPushSubscriptionsTable,
+        sosRealtimeSchemaReady: caps.hasRealtimeRecipientColumns,
+      },
     });
   } catch (err) {
     next(err);

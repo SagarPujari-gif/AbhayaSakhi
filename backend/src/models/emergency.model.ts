@@ -15,6 +15,8 @@ export interface EmergencySchemaCapabilities {
   hasPushSubscriptionsTable: boolean;
   hasWidenedAttemptStatus: boolean;
   hasWidenedTokenChannel: boolean;
+  hasLiveLocationColumns: boolean;
+  hasNearbyHelpTables: boolean;
 }
 
 const FULL_SCHEMA_CAPABILITIES: EmergencySchemaCapabilities = {
@@ -22,6 +24,8 @@ const FULL_SCHEMA_CAPABILITIES: EmergencySchemaCapabilities = {
   hasPushSubscriptionsTable: true,
   hasWidenedAttemptStatus: true,
   hasWidenedTokenChannel: true,
+  hasLiveLocationColumns: true,
+  hasNearbyHelpTables: true,
 };
 
 const REQUIRED_016_RECIPIENT_COLUMNS = [
@@ -79,10 +83,15 @@ export const getEmergencySchemaCapabilities = async (
        FROM information_schema.columns
        WHERE table_schema = current_schema()
          AND table_name IN (
+           'emergency_events',
+           'emergency_location_points',
            'emergency_event_recipients',
            'emergency_notification_attempts',
            'emergency_recipient_tokens',
-           'push_subscriptions'
+           'push_subscriptions',
+           'nearby_helper_profiles',
+           'nearby_help_requests',
+           'nearby_help_offers'
          )`
     );
 
@@ -91,16 +100,31 @@ export const getEmergencySchemaCapabilities = async (
       return FULL_SCHEMA_CAPABILITIES;
     }
 
+    const eventCols = new Set<string>();
     const recipientCols = new Set<string>();
     let hasPushSubscriptionsTable = false;
+    let hasEmergencyLocationPointsTable = false;
+    let hasNearbyHelperProfiles = false;
+    let hasNearbyHelpRequests = false;
+    let hasNearbyHelpOffers = false;
     let attemptStatusMaxLen = 0;
     let tokenChannelMaxLen = 0;
 
     for (const row of res.rows) {
-      if (row.table_name === 'emergency_event_recipients') {
+      if (row.table_name === 'emergency_events') {
+        eventCols.add(row.column_name);
+      } else if (row.table_name === 'emergency_location_points') {
+        hasEmergencyLocationPointsTable = true;
+      } else if (row.table_name === 'emergency_event_recipients') {
         recipientCols.add(row.column_name);
       } else if (row.table_name === 'push_subscriptions') {
         hasPushSubscriptionsTable = true;
+      } else if (row.table_name === 'nearby_helper_profiles') {
+        hasNearbyHelperProfiles = true;
+      } else if (row.table_name === 'nearby_help_requests') {
+        hasNearbyHelpRequests = true;
+      } else if (row.table_name === 'nearby_help_offers') {
+        hasNearbyHelpOffers = true;
       } else if (row.table_name === 'emergency_notification_attempts' && row.column_name === 'status') {
         attemptStatusMaxLen = Number(row.character_maximum_length ?? 0);
       } else if (row.table_name === 'emergency_recipient_tokens' && row.column_name === 'channel') {
@@ -113,15 +137,28 @@ export const getEmergencySchemaCapabilities = async (
     );
     const hasWidenedAttemptStatus = attemptStatusMaxLen === 0 || attemptStatusMaxLen >= 40;
     const hasWidenedTokenChannel = tokenChannelMaxLen === 0 || tokenChannelMaxLen >= 10;
+    const hasLiveLocationColumns =
+      eventCols.has('location_sharing_state') &&
+      eventCols.has('location_updated_at') &&
+      eventCols.has('location_revoked_at') &&
+      hasEmergencyLocationPointsTable;
+    const hasNearbyHelpTables =
+      hasNearbyHelperProfiles && hasNearbyHelpRequests && hasNearbyHelpOffers;
 
     const caps: EmergencySchemaCapabilities = {
       hasRealtimeRecipientColumns,
       hasPushSubscriptionsTable,
       hasWidenedAttemptStatus,
       hasWidenedTokenChannel,
+      hasLiveLocationColumns,
+      hasNearbyHelpTables,
     };
     const fullyReady =
-      hasRealtimeRecipientColumns && hasPushSubscriptionsTable && hasWidenedAttemptStatus;
+      hasRealtimeRecipientColumns &&
+      hasPushSubscriptionsTable &&
+      hasWidenedAttemptStatus &&
+      hasLiveLocationColumns &&
+      hasNearbyHelpTables;
 
     if (cacheDefault) {
       cachedDefaultSchemaCaps = {
@@ -249,15 +286,20 @@ export interface EmergencyAttemptDTO {
   completedAt: string | null;
 }
 
+export type EmergencyLocationSharingState = 'OFF' | 'LIVE' | 'STOPPED';
+
 export interface EmergencyEventDTO {
   id: string;
   status: EmergencyEventStatus;
   wantsOfficial112: boolean;
   shareLocation: boolean;
+  locationSharingState: EmergencyLocationSharingState;
   locationLat: number | null;
   locationLng: number | null;
   locationAccuracyMeters: number | null;
   locationLabel: string | null;
+  locationUpdatedAt: string | null;
+  locationRevokedAt: string | null;
   note: string | null;
   activatedAt: string;
   dispatchedAt: string | null;
@@ -314,10 +356,13 @@ interface EventRow {
   status: EmergencyEventStatus;
   wants_official_112: boolean;
   share_location: boolean;
+  location_sharing_state?: EmergencyLocationSharingState | null;
   location_lat: number | null;
   location_lng: number | null;
   location_accuracy_meters: number | null;
   location_label: string | null;
+  location_updated_at?: Date | null;
+  location_revoked_at?: Date | null;
   note: string | null;
   activated_at: Date;
   dispatched_at: Date | null;
@@ -391,6 +436,14 @@ const EVENT_COLUMNS = `
   note, activated_at, dispatched_at, cancelled_at, resolved_at
 `;
 
+const LIVE_EVENT_COLUMNS = `
+  ${EVENT_COLUMNS},
+  location_sharing_state, location_updated_at, location_revoked_at
+`;
+
+const eventSelectColumns = (hasLiveLocationColumns: boolean): string =>
+  hasLiveLocationColumns ? LIVE_EVENT_COLUMNS : EVENT_COLUMNS;
+
 const BASE_RECIPIENT_COLUMNS = `
   id, event_id, user_id, trusted_contact_id, contact_name, relationship,
   email, phone_number, can_view_location_snapshot, channel,
@@ -410,21 +463,39 @@ const RECIPIENT_COLUMNS = `
 const recipientSelectColumns = (hasRealtimeColumns: boolean): string =>
   hasRealtimeColumns ? RECIPIENT_COLUMNS : BASE_RECIPIENT_COLUMNS;
 
-const mapEventRow = (row: EventRow): EmergencyEventDTO => ({
-  id: row.id,
-  status: row.status,
-  wantsOfficial112: Boolean(row.wants_official_112),
-  shareLocation: Boolean(row.share_location),
-  locationLat: row.location_lat ?? null,
-  locationLng: row.location_lng ?? null,
-  locationAccuracyMeters: row.location_accuracy_meters ?? null,
-  locationLabel: row.location_label ?? null,
-  note: row.note ?? null,
-  activatedAt: new Date(row.activated_at).toISOString(),
-  dispatchedAt: row.dispatched_at ? new Date(row.dispatched_at).toISOString() : null,
-  cancelledAt: row.cancelled_at ? new Date(row.cancelled_at).toISOString() : null,
-  resolvedAt: row.resolved_at ? new Date(row.resolved_at).toISOString() : null,
-});
+const mapEventRow = (row: EventRow): EmergencyEventDTO => {
+  const inferredSharingState: EmergencyLocationSharingState =
+    row.location_sharing_state ??
+    (row.share_location
+      ? row.status === 'RESOLVED' || row.status === 'CANCELLED'
+        ? 'STOPPED'
+        : 'LIVE'
+      : 'OFF');
+  return {
+    id: row.id,
+    status: row.status,
+    wantsOfficial112: Boolean(row.wants_official_112),
+    shareLocation: Boolean(row.share_location),
+    locationSharingState: inferredSharingState,
+    locationLat: row.location_lat ?? null,
+    locationLng: row.location_lng ?? null,
+    locationAccuracyMeters: row.location_accuracy_meters ?? null,
+    locationLabel: row.location_label ?? null,
+    locationUpdatedAt: row.location_updated_at
+      ? new Date(row.location_updated_at).toISOString()
+      : row.share_location
+        ? new Date(row.activated_at).toISOString()
+        : null,
+    locationRevokedAt: row.location_revoked_at
+      ? new Date(row.location_revoked_at).toISOString()
+      : null,
+    note: row.note ?? null,
+    activatedAt: new Date(row.activated_at).toISOString(),
+    dispatchedAt: row.dispatched_at ? new Date(row.dispatched_at).toISOString() : null,
+    cancelledAt: row.cancelled_at ? new Date(row.cancelled_at).toISOString() : null,
+    resolvedAt: row.resolved_at ? new Date(row.resolved_at).toISOString() : null,
+  };
+};
 
 const mapRecipientRow = (row: RecipientRow): EmergencyRecipientDTO => ({
   id: row.id,
@@ -602,12 +673,13 @@ export const createEmergencyEvent = async (
   try {
     await client.query('BEGIN');
     const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
+    const evCols = eventSelectColumns(caps.hasLiveLocationColumns);
     const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
 
     // Idempotency guard against accidental double-clicks or network retries
     if (params.idempotencyKey) {
       const existing = await client.query<EventRow>(
-        `SELECT ${EVENT_COLUMNS}
+        `SELECT ${evCols}
          FROM emergency_events
          WHERE user_id = $1 AND idempotency_key = $2
          LIMIT 1`,
@@ -710,36 +782,79 @@ export const createEmergencyEvent = async (
       params.shareLocation &&
       typeof params.locationLat === 'number' &&
       typeof params.locationLng === 'number';
+    const initialSharingState: EmergencyLocationSharingState = hasCoords
+      ? 'LIVE'
+      : params.shareLocation
+        ? 'LIVE'
+        : 'OFF';
 
     const dispatchedAt =
       initialStatus === 'NOTIFICATIONS_QUEUED' || initialStatus === 'ACTIVE'
         ? new Date()
         : null;
 
-    const eventInsert = await client.query<EventRow>(
-      `INSERT INTO emergency_events (
-         user_id, idempotency_key, status, wants_official_112,
-         share_location, location_lat, location_lng,
-         location_accuracy_meters, location_label, note, dispatched_at
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       RETURNING ${EVENT_COLUMNS}`,
-      [
-        userId,
-        params.idempotencyKey ?? null,
-        initialStatus,
-        params.wantsOfficial112,
-        hasCoords,
-        hasCoords ? params.locationLat! : null,
-        hasCoords ? params.locationLng! : null,
-        hasCoords ? (params.locationAccuracyMeters ?? null) : null,
-        hasCoords ? (params.locationLabel ?? null) : null,
-        params.note ? params.note.trim() : null,
-        dispatchedAt,
-      ]
-    );
+    const eventInsert = caps.hasLiveLocationColumns
+      ? await client.query<EventRow>(
+          `INSERT INTO emergency_events (
+             user_id, idempotency_key, status, wants_official_112,
+             share_location, location_sharing_state, location_lat, location_lng,
+             location_accuracy_meters, location_label, location_updated_at, note, dispatched_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+           RETURNING ${evCols}`,
+          [
+            userId,
+            params.idempotencyKey ?? null,
+            initialStatus,
+            params.wantsOfficial112,
+            Boolean(params.shareLocation),
+            initialSharingState,
+            hasCoords ? params.locationLat! : null,
+            hasCoords ? params.locationLng! : null,
+            hasCoords ? (params.locationAccuracyMeters ?? null) : null,
+            hasCoords ? (params.locationLabel ?? null) : null,
+            hasCoords ? new Date() : null,
+            params.note ? params.note.trim() : null,
+            dispatchedAt,
+          ]
+        )
+      : await client.query<EventRow>(
+          `INSERT INTO emergency_events (
+             user_id, idempotency_key, status, wants_official_112,
+             share_location, location_lat, location_lng,
+             location_accuracy_meters, location_label, note, dispatched_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+           RETURNING ${EVENT_COLUMNS}`,
+          [
+            userId,
+            params.idempotencyKey ?? null,
+            initialStatus,
+            params.wantsOfficial112,
+            hasCoords,
+            hasCoords ? params.locationLat! : null,
+            hasCoords ? params.locationLng! : null,
+            hasCoords ? (params.locationAccuracyMeters ?? null) : null,
+            hasCoords ? (params.locationLabel ?? null) : null,
+            params.note ? params.note.trim() : null,
+            dispatchedAt,
+          ]
+        );
 
     const eventRow = eventInsert.rows[0];
+    if (caps.hasLiveLocationColumns && hasCoords) {
+      await client.query(
+        `INSERT INTO emergency_location_points (event_id, user_id, lat, lng, accuracy_meters)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          eventRow.id,
+          userId,
+          params.locationLat!,
+          params.locationLng!,
+          params.locationAccuracyMeters ?? null,
+        ]
+      );
+    }
     const initialRecipientStatus: RecipientDeliveryStatus =
       params.mode === 'CONFIRMATION_PENDING' ? 'PENDING' : 'QUEUED';
     const smsConfigured = getSmsProviderStatus('SOS').configured;
@@ -778,7 +893,7 @@ export const createEmergencyEvent = async (
               c.relationship,
               c.email,
               c.phone_number,
-              Boolean(hasCoords && c.can_view_location),
+              Boolean(params.shareLocation && c.can_view_location),
               initialRecipientStatus,
               smsEligible,
               initialSmsStatus,
@@ -804,7 +919,7 @@ export const createEmergencyEvent = async (
               c.relationship,
               c.email,
               c.phone_number,
-              Boolean(hasCoords && c.can_view_location),
+              Boolean(params.shareLocation && c.can_view_location),
               initialRecipientStatus,
               smsEligible,
               initialSmsStatus,
@@ -853,10 +968,11 @@ export const confirmEmergencyEvent = async (
   try {
     await client.query('BEGIN');
     const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
+    const evCols = eventSelectColumns(caps.hasLiveLocationColumns);
     const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
 
     const evRes = await client.query<EventRow>(
-      `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      `SELECT ${evCols} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
       [eventId, userId]
     );
     if (evRes.rows.length === 0) {
@@ -896,7 +1012,7 @@ export const confirmEmergencyEvent = async (
       `UPDATE emergency_events
        SET status = $1, dispatched_at = NOW(), updated_at = NOW()
        WHERE id = $2
-       RETURNING ${EVENT_COLUMNS}`,
+       RETURNING ${evCols}`,
       [nextStatus, eventId]
     );
 
@@ -978,9 +1094,10 @@ export const cancelEmergencyEvent = async (
   try {
     await client.query('BEGIN');
     const caps = await getEmergencySchemaCapabilities(client, true);
+    const evCols = eventSelectColumns(caps.hasLiveLocationColumns);
 
     const evRes = await client.query<EventRow>(
-      `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      `SELECT ${evCols} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
       [eventId, userId]
     );
     if (evRes.rows.length === 0) {
@@ -1004,13 +1121,46 @@ export const cancelEmergencyEvent = async (
       };
     }
 
-    const updated = await client.query<EventRow>(
-      `UPDATE emergency_events
-       SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW()
-       WHERE id = $1
-       RETURNING ${EVENT_COLUMNS}`,
-      [eventId]
-    );
+    const updated = caps.hasLiveLocationColumns
+      ? await client.query<EventRow>(
+          `UPDATE emergency_events
+           SET status = 'CANCELLED',
+               cancelled_at = NOW(),
+               share_location = FALSE,
+               location_sharing_state = CASE WHEN location_sharing_state = 'OFF' THEN 'OFF' ELSE 'STOPPED' END,
+               location_revoked_at = COALESCE(location_revoked_at, NOW()),
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING ${evCols}`,
+          [eventId]
+        )
+      : await client.query<EventRow>(
+          `UPDATE emergency_events
+           SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW()
+           WHERE id = $1
+           RETURNING ${EVENT_COLUMNS}`,
+          [eventId]
+        );
+
+    if (caps.hasNearbyHelpTables) {
+      await client.query(
+        `UPDATE nearby_help_requests
+         SET status = 'CANCELLED', cancelled_at = COALESCE(cancelled_at, NOW()), updated_at = NOW()
+         WHERE event_id = $1 AND status IN ('SEARCHING', 'ACCEPTED')`,
+        [eventId]
+      );
+      await client.query(
+        `UPDATE nearby_help_offers nho
+         SET status = CASE WHEN nho.status = 'ACCEPTED' THEN 'ACCEPTED' ELSE 'REVOKED' END,
+             token_revoked_at = COALESCE(nho.token_revoked_at, NOW()),
+             updated_at = NOW()
+         FROM nearby_help_requests nhr
+         WHERE nhr.id = nho.request_id
+           AND nhr.event_id = $1
+           AND nho.status IN ('NOTIFIED', 'ACCEPTED')`,
+        [eventId]
+      );
+    }
 
     if (caps.hasRealtimeRecipientColumns) {
       await client.query(
@@ -1046,19 +1196,27 @@ export const cancelEmergencyEvent = async (
 
 export const resolveEmergencyEvent = async (
   userId: string,
-  eventId: string
+  eventId: string,
+  dbPool: { connect: typeof pool.connect; query?: typeof pool.query } = pool,
+  recordActivityFn: typeof recordUserActivity = recordUserActivity
 ): Promise<
-  | { success: true; event: EmergencyEventDTO; deliveredRecipients: RecipientRow[] }
+  | {
+      success: true;
+      alreadyResolved: boolean;
+      event: EmergencyEventDTO;
+      deliveredRecipients: RecipientRow[];
+    }
   | { success: false; code: 'NOT_FOUND' | 'INVALID_STATE'; error: string }
 > => {
-  const client = await pool.connect();
+  const client = await dbPool.connect();
   try {
     await client.query('BEGIN');
-    const caps = await getEmergencySchemaCapabilities(client, true);
+    const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
+    const evCols = eventSelectColumns(caps.hasLiveLocationColumns);
     const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
 
     const evRes = await client.query<EventRow>(
-      `SELECT ${EVENT_COLUMNS} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      `SELECT ${evCols} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
       [eventId, userId]
     );
     if (evRes.rows.length === 0) {
@@ -1076,18 +1234,40 @@ export const resolveEmergencyEvent = async (
       };
     }
 
-    const updated =
-      row.status === 'RESOLVED'
-        ? row
-        : (
-            await client.query<EventRow>(
-              `UPDATE emergency_events
-               SET status = 'RESOLVED', resolved_at = NOW(), updated_at = NOW()
-               WHERE id = $1
-               RETURNING ${EVENT_COLUMNS}`,
-              [eventId]
-            )
-          ).rows[0];
+    if (row.status === 'RESOLVED') {
+      await client.query('COMMIT');
+      return {
+        success: true,
+        alreadyResolved: true,
+        event: mapEventRow(row),
+        deliveredRecipients: [],
+      };
+    }
+
+    const updated = caps.hasLiveLocationColumns
+      ? (
+          await client.query<EventRow>(
+            `UPDATE emergency_events
+             SET status = 'RESOLVED',
+                 resolved_at = NOW(),
+                 share_location = FALSE,
+                 location_sharing_state = CASE WHEN location_sharing_state = 'OFF' THEN 'OFF' ELSE 'STOPPED' END,
+                 location_revoked_at = COALESCE(location_revoked_at, NOW()),
+                 updated_at = NOW()
+             WHERE id = $1
+             RETURNING ${evCols}`,
+            [eventId]
+          )
+        ).rows[0]
+      : (
+          await client.query<EventRow>(
+            `UPDATE emergency_events
+             SET status = 'RESOLVED', resolved_at = NOW(), updated_at = NOW()
+             WHERE id = $1
+             RETURNING ${EVENT_COLUMNS}`,
+            [eventId]
+          )
+        ).rows[0];
 
     const deliveredRes = await client.query<RecipientRow>(
       caps.hasRealtimeRecipientColumns
@@ -1123,21 +1303,295 @@ export const resolveEmergencyEvent = async (
       );
     }
 
+    if (caps.hasNearbyHelpTables) {
+      const resolvedHelpReqs = await client.query<{ id: string }>(
+        `UPDATE nearby_help_requests
+         SET status = 'RESOLVED', resolved_at = COALESCE(resolved_at, NOW()), updated_at = NOW()
+         WHERE event_id = $1 AND status IN ('SEARCHING', 'ACCEPTED')
+         RETURNING id`,
+        [eventId]
+      );
+      if (resolvedHelpReqs.rows.length > 0) {
+        const helpReqIds = resolvedHelpReqs.rows.map((r) => r.id);
+        await client.query(
+          `UPDATE nearby_help_offers
+           SET status = CASE WHEN status = 'NOTIFIED' THEN 'REVOKED' ELSE status END,
+               token_revoked_at = COALESCE(token_revoked_at, NOW()),
+               updated_at = NOW()
+           WHERE request_id = ANY($1::uuid[]) AND token_revoked_at IS NULL`,
+          [helpReqIds]
+        );
+        await client.query(
+          `INSERT INTO nearby_help_audit_logs (request_id, actor_user_id, action, detail)
+           SELECT id, $2, 'RESOLVED', 'Owner marked parent Emergency SOS resolved; helper tokens revoked.'
+           FROM nearby_help_requests
+           WHERE id = ANY($1::uuid[])`,
+          [helpReqIds, userId]
+        );
+      }
+    }
+
     await client.query('COMMIT');
 
-    if (row.status !== 'RESOLVED') {
-      await recordUserActivity({
-        userId,
-        category: 'EMERGENCY',
-        title: 'Emergency SOS marked resolved',
-        detail: `Event ${eventId.slice(0, 8)} closed safely`,
-      });
-    }
+    await recordActivityFn({
+      userId,
+      category: 'EMERGENCY',
+      title: 'Emergency SOS marked resolved',
+      detail: `Event ${eventId.slice(0, 8)} closed safely`,
+    });
 
     return {
       success: true,
+      alreadyResolved: false,
       event: mapEventRow(updated),
       deliveredRecipients: deliveredRes.rows,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+const haversineMetersSos = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+export const updateEmergencyEventLocation = async (
+  userId: string,
+  eventId: string,
+  params: {
+    lat: number;
+    lng: number;
+    accuracyMeters?: number | null;
+    clientTimestamp?: Date | null;
+  },
+  dbPool: { connect: typeof pool.connect; query?: typeof pool.query } = pool
+): Promise<
+  | {
+      success: true;
+      deduplicated: boolean;
+      event: EmergencyEventDTO;
+      permittedRecipientEmails: Array<{ recipientId: string; email: string }>;
+    }
+  | { success: false; code: 'NOT_FOUND' | 'SHARING_STOPPED' | 'INVALID_STATE'; error: string }
+> => {
+  const client = await dbPool.connect();
+  try {
+    await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
+    const evCols = eventSelectColumns(caps.hasLiveLocationColumns);
+
+    const evRes = await client.query<EventRow>(
+      `SELECT ${evCols} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      [eventId, userId]
+    );
+    if (evRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { success: false, code: 'NOT_FOUND', error: 'Emergency event not found.' };
+    }
+
+    const row = evRes.rows[0];
+    if (row.status === 'RESOLVED' || row.status === 'CANCELLED') {
+      await client.query('ROLLBACK');
+      return {
+        success: false,
+        code: 'INVALID_STATE',
+        error: `Cannot update location while emergency event is ${row.status.toLowerCase()}.`,
+      };
+    }
+
+    if (row.location_sharing_state === 'STOPPED') {
+      await client.query('ROLLBACK');
+      return {
+        success: false,
+        code: 'SHARING_STOPPED',
+        error: 'Live location sharing was stopped by you for this emergency event.',
+      };
+    }
+
+    if (
+      row.location_lat !== null &&
+      row.location_lng !== null &&
+      row.location_updated_at
+    ) {
+      const dist = haversineMetersSos(row.location_lat, row.location_lng, params.lat, params.lng);
+      const ageSec = (Date.now() - new Date(row.location_updated_at).getTime()) / 1000;
+      const improvedAcc =
+        typeof params.accuracyMeters === 'number' &&
+        typeof row.location_accuracy_meters === 'number' &&
+        row.location_accuracy_meters > 80 &&
+        params.accuracyMeters <= row.location_accuracy_meters * 0.5;
+      if (dist < 10 && ageSec < 10 && !improvedAcc) {
+        await client.query('COMMIT');
+        return {
+          success: true,
+          deduplicated: true,
+          event: mapEventRow(row),
+          permittedRecipientEmails: [],
+        };
+      }
+    }
+
+    const accuracy =
+      typeof params.accuracyMeters === 'number' && Number.isFinite(params.accuracyMeters)
+        ? Math.max(1, Math.round(params.accuracyMeters))
+        : null;
+    const label = `Lat ${params.lat.toFixed(6)}, Lng ${params.lng.toFixed(6)}${
+      accuracy ? ` (±${accuracy}m)` : ''
+    }`;
+
+    const updated = caps.hasLiveLocationColumns
+      ? await client.query<EventRow>(
+          `UPDATE emergency_events
+           SET share_location = TRUE,
+               location_sharing_state = 'LIVE',
+               location_lat = $1,
+               location_lng = $2,
+               location_accuracy_meters = $3,
+               location_label = $4,
+               location_updated_at = NOW(),
+               location_revoked_at = NULL,
+               updated_at = NOW()
+           WHERE id = $5
+           RETURNING ${evCols}`,
+          [params.lat, params.lng, accuracy, label, eventId]
+        )
+      : await client.query<EventRow>(
+          `UPDATE emergency_events
+           SET share_location = TRUE,
+               location_lat = $1,
+               location_lng = $2,
+               location_accuracy_meters = $3,
+               location_label = $4,
+               updated_at = NOW()
+           WHERE id = $5
+           RETURNING ${EVENT_COLUMNS}`,
+          [params.lat, params.lng, accuracy, label, eventId]
+        );
+
+    if (caps.hasLiveLocationColumns) {
+      await client.query(
+        `INSERT INTO emergency_location_points (event_id, user_id, lat, lng, accuracy_meters, client_timestamp)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [eventId, userId, params.lat, params.lng, accuracy, params.clientTimestamp ?? null]
+      );
+    }
+
+    const recRes = await client.query<{ id: string; email: string }>(
+      `SELECT eer.id, eer.email
+       FROM emergency_event_recipients eer
+       JOIN trusted_contacts tc ON tc.id = eer.trusted_contact_id
+       WHERE eer.event_id = $1
+         AND eer.can_view_location_snapshot = TRUE
+         AND tc.can_view_location = TRUE
+         AND tc.can_receive_sos = TRUE
+         AND tc.invitation_status = 'ACCEPTED'
+         AND tc.email_verified = TRUE`,
+      [eventId]
+    );
+
+    await client.query('COMMIT');
+    return {
+      success: true,
+      deduplicated: false,
+      event: mapEventRow(updated.rows[0]),
+      permittedRecipientEmails: recRes.rows.map((r) => ({ recipientId: r.id, email: r.email })),
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+export const stopEmergencyEventLocationSharing = async (
+  userId: string,
+  eventId: string,
+  dbPool: { connect: typeof pool.connect; query?: typeof pool.query } = pool,
+  recordActivityFn: typeof recordUserActivity = recordUserActivity
+): Promise<
+  | {
+      success: true;
+      event: EmergencyEventDTO;
+      recipientEmails: Array<{ recipientId: string; email: string }>;
+    }
+  | { success: false; code: 'NOT_FOUND'; error: string }
+> => {
+  const client = await dbPool.connect();
+  try {
+    await client.query('BEGIN');
+    const caps = await getEmergencySchemaCapabilities(client, dbPool === pool);
+    const evCols = eventSelectColumns(caps.hasLiveLocationColumns);
+
+    const evRes = await client.query<EventRow>(
+      `SELECT ${evCols} FROM emergency_events WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      [eventId, userId]
+    );
+    if (evRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { success: false, code: 'NOT_FOUND', error: 'Emergency event not found.' };
+    }
+
+    const updated = caps.hasLiveLocationColumns
+      ? await client.query<EventRow>(
+          `UPDATE emergency_events
+           SET share_location = FALSE,
+               location_sharing_state = 'STOPPED',
+               location_lat = NULL,
+               location_lng = NULL,
+               location_accuracy_meters = NULL,
+               location_label = NULL,
+               location_revoked_at = COALESCE(location_revoked_at, NOW()),
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING ${evCols}`,
+          [eventId]
+        )
+      : await client.query<EventRow>(
+          `UPDATE emergency_events
+           SET share_location = FALSE,
+               location_lat = NULL,
+               location_lng = NULL,
+               location_accuracy_meters = NULL,
+               location_label = NULL,
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING ${EVENT_COLUMNS}`,
+          [eventId]
+        );
+
+    if (caps.hasLiveLocationColumns) {
+      await client.query(`DELETE FROM emergency_location_points WHERE event_id = $1`, [eventId]);
+    }
+
+    const recRes = await client.query<{ id: string; email: string }>(
+      `SELECT id, email FROM emergency_event_recipients WHERE event_id = $1`,
+      [eventId]
+    );
+
+    await client.query('COMMIT');
+
+    await recordActivityFn({
+      userId,
+      category: 'PRIVACY',
+      title: 'Emergency SOS live location sharing stopped',
+      detail: `Coordinates cleared for event ${eventId.slice(0, 8)}`,
+    });
+
+    return {
+      success: true,
+      event: mapEventRow(updated.rows[0]),
+      recipientEmails: recRes.rows.map((r) => ({ recipientId: r.id, email: r.email })),
     };
   } catch (err) {
     await client.query('ROLLBACK');
@@ -1562,9 +2016,11 @@ export const getEmergencyEventsByUser = async (
   limit = 25,
   dbPool: { query: typeof pool.query } = pool
 ): Promise<EmergencyEventDTO[]> => {
+  const caps = await getEmergencySchemaCapabilities(dbPool);
+  const evCols = eventSelectColumns(caps.hasLiveLocationColumns);
   const boundedLimit = Math.min(Math.max(limit, 1), 50);
   const eventsRes = await dbPool.query<EventRow>(
-    `SELECT ${EVENT_COLUMNS}
+    `SELECT ${evCols}
      FROM emergency_events
      WHERE user_id = $1
      ORDER BY activated_at DESC
@@ -1574,7 +2030,6 @@ export const getEmergencyEventsByUser = async (
 
   if (eventsRes.rows.length === 0) return [];
 
-  const caps = await getEmergencySchemaCapabilities(dbPool);
   const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
   const eventIds = eventsRes.rows.map((e) => e.id);
   const recsRes = await dbPool.query<RecipientRow>(
@@ -1619,8 +2074,10 @@ export const getEmergencyEventDetails = async (
   userId: string,
   eventId: string
 ): Promise<{ event: EmergencyEventDTO; attempts: EmergencyAttemptDTO[] } | null> => {
+  const caps = await getEmergencySchemaCapabilities();
+  const evCols = eventSelectColumns(caps.hasLiveLocationColumns);
   const evRes = await pool.query<EventRow>(
-    `SELECT ${EVENT_COLUMNS}
+    `SELECT ${evCols}
      FROM emergency_events
      WHERE id = $1 AND user_id = $2
      LIMIT 1`,
@@ -1628,7 +2085,6 @@ export const getEmergencyEventDetails = async (
   );
   if (evRes.rows.length === 0) return null;
 
-  const caps = await getEmergencySchemaCapabilities();
   const recCols = recipientSelectColumns(caps.hasRealtimeRecipientColumns);
   const [recRes, attRes] = await Promise.all([
     pool.query<RecipientRow>(
@@ -1675,11 +2131,14 @@ export const getEmergencyAckPreview = async (rawToken: string) => {
     acknowledged_at: Date | null;
     ack_token_expires_at: Date | null;
     can_view_location_snapshot: boolean;
+    live_can_view_location: boolean | null;
     event_id: string;
     event_status: EmergencyEventStatus;
     activated_at: Date;
     resolved_at: Date | null;
     share_location: boolean;
+    location_sharing_state?: EmergencyLocationSharingState | null;
+    location_updated_at?: Date | null;
     location_lat: number | null;
     location_lng: number | null;
     location_accuracy_meters: number | null;
@@ -1692,14 +2151,18 @@ export const getEmergencyAckPreview = async (rawToken: string) => {
     `SELECT eer.id AS recipient_id, eer.contact_name, eer.delivery_status,
             ${caps.hasRealtimeRecipientColumns ? 'eer.realtime_delivery_status,' : ''}
             eer.acknowledged_at, eer.ack_token_expires_at, eer.can_view_location_snapshot,
+            tc.can_view_location AS live_can_view_location,
             ee.id AS event_id, ee.status AS event_status, ee.activated_at, ee.resolved_at,
-            ee.share_location, ee.location_lat, ee.location_lng, ee.location_accuracy_meters,
+            ee.share_location,
+            ${caps.hasLiveLocationColumns ? 'ee.location_sharing_state, ee.location_updated_at,' : ''}
+            ee.location_lat, ee.location_lng, ee.location_accuracy_meters,
             ee.location_label, ee.note,
             u.full_name AS requester_name, u.phone_number AS requester_phone,
             ert.expires_at AS token_expires_at
      FROM emergency_event_recipients eer
      JOIN emergency_events ee ON ee.id = eer.event_id
      JOIN users u ON u.id = eer.user_id
+     LEFT JOIN trusted_contacts tc ON tc.id = eer.trusted_contact_id
      LEFT JOIN emergency_recipient_tokens ert
        ON ert.recipient_id = eer.id AND ert.token_hash = $1
      WHERE eer.ack_token_hash = $1 OR ert.token_hash = $1
@@ -1717,15 +2180,24 @@ export const getEmergencyAckPreview = async (rawToken: string) => {
     return { valid: false as const, error: 'This acknowledgement link has expired.' };
   }
 
+  const liveContactPermitted = row.live_can_view_location === null ? true : Boolean(row.live_can_view_location);
+  const sharingActive =
+    row.event_status !== 'RESOLVED' &&
+    row.event_status !== 'CANCELLED' &&
+    row.location_sharing_state !== 'STOPPED';
+
   const permitMap =
+    sharingActive &&
     Boolean(row.share_location) &&
     Boolean(row.can_view_location_snapshot) &&
+    liveContactPermitted &&
     row.location_lat !== null &&
     row.location_lng !== null;
 
   return {
     valid: true as const,
     acknowledgement: {
+      recipientId: row.recipient_id,
       eventId: row.event_id,
       requesterName: row.requester_name,
       requesterPhone: row.requester_phone ?? null,
@@ -1739,6 +2211,13 @@ export const getEmergencyAckPreview = async (rawToken: string) => {
         row.realtime_delivery_status === 'ACKNOWLEDGED' ||
         row.delivery_status === 'ACKNOWLEDGED',
       acknowledgedAt: row.acknowledged_at ? new Date(row.acknowledged_at).toISOString() : null,
+      locationSharingState: sharingActive
+        ? (row.location_sharing_state ?? (permitMap ? 'LIVE' : 'OFF'))
+        : 'STOPPED',
+      canViewLocation: Boolean(row.can_view_location_snapshot && liveContactPermitted),
+      locationUpdatedAt: permitMap
+        ? new Date(row.location_updated_at || row.activated_at).toISOString()
+        : null,
       locationLat: permitMap ? row.location_lat : null,
       locationLng: permitMap ? row.location_lng : null,
       locationAccuracyMeters: permitMap ? row.location_accuracy_meters : null,

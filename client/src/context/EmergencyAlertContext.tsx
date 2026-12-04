@@ -38,6 +38,8 @@ interface EmergencyAlertContextValue {
   pendingAlerts: LiveSosAlert[];
   socketConnected: boolean;
   subscribeRecipientStatus: (listener: (payload: SosRecipientStatusUpdatePayload) => void) => () => void;
+  subscribeSosCleared: (listener: (payload: { eventId: string; reason: string; resolvedAt?: string | null }) => void) => () => void;
+  subscribeNearbyHelpUpdates: (listener: (eventName: string, payload: Record<string, unknown>) => void) => () => void;
   refreshPendingAlerts: () => Promise<void>;
 }
 
@@ -45,6 +47,8 @@ const EmergencyAlertContext = createContext<EmergencyAlertContextValue>({
   pendingAlerts: [],
   socketConnected: false,
   subscribeRecipientStatus: () => () => undefined,
+  subscribeSosCleared: () => () => undefined,
+  subscribeNearbyHelpUpdates: () => () => undefined,
   refreshPendingAlerts: async () => undefined,
 });
 
@@ -62,6 +66,12 @@ export const EmergencyAlertProvider: React.FC<{ children: React.ReactNode }> = (
   const [ackError, setAckError] = useState<string | null>(null);
 
   const statusListenersRef = useRef(new Set<(payload: SosRecipientStatusUpdatePayload) => void>());
+  const clearedListenersRef = useRef(
+    new Set<(payload: { eventId: string; reason: string; resolvedAt?: string | null }) => void>()
+  );
+  const nearbyHelpListenersRef = useRef(
+    new Set<(eventName: string, payload: Record<string, unknown>) => void>()
+  );
   const audioCtxRef = useRef<AudioContext | null>(null);
   const alarmIntervalRef = useRef<number | null>(null);
 
@@ -131,6 +141,26 @@ export const EmergencyAlertProvider: React.FC<{ children: React.ReactNode }> = (
     []
   );
 
+  const subscribeSosCleared = useCallback(
+    (listener: (payload: { eventId: string; reason: string; resolvedAt?: string | null }) => void) => {
+      clearedListenersRef.current.add(listener);
+      return () => {
+        clearedListenersRef.current.delete(listener);
+      };
+    },
+    []
+  );
+
+  const subscribeNearbyHelpUpdates = useCallback(
+    (listener: (eventName: string, payload: Record<string, unknown>) => void) => {
+      nearbyHelpListenersRef.current.add(listener);
+      return () => {
+        nearbyHelpListenersRef.current.delete(listener);
+      };
+    },
+    []
+  );
+
   // Maintain single authenticated Socket.IO user session across pages & reconnects
   useEffect(() => {
     if (!isAuthenticated || !user?.isVerified) {
@@ -191,11 +221,52 @@ export const EmergencyAlertProvider: React.FC<{ children: React.ReactNode }> = (
 
     socket.on(
       'sos:cleared',
-      (payload: { eventId: string; recipientId?: string; reason: string }) => {
+      (payload: { eventId: string; recipientId?: string; reason: string; resolvedAt?: string | null }) => {
         if (cancelled || !payload?.eventId) return;
         setPendingAlerts((prev) => removeClearedSosAlerts(prev, payload));
+        for (const listener of clearedListenersRef.current) {
+          listener(payload);
+        }
       }
     );
+
+    socket.on(
+      'sos:location',
+      (payload: {
+        eventId: string;
+        sharingState: 'OFF' | 'LIVE' | 'STOPPED';
+        lat: number | null;
+        lng: number | null;
+        accuracyMeters: number | null;
+        updatedAt: string;
+        mapUrl: string | null;
+      }) => {
+        if (cancelled || !payload?.eventId) return;
+        setPendingAlerts((prev) =>
+          prev.map((a) =>
+            a.eventId !== payload.eventId
+              ? a
+              : {
+                  ...a,
+                  locationAllowed: payload.sharingState === 'LIVE' && payload.lat !== null && payload.lng !== null,
+                  locationLat: payload.sharingState === 'LIVE' ? payload.lat : null,
+                  locationLng: payload.sharingState === 'LIVE' ? payload.lng : null,
+                  locationAccuracyMeters: payload.sharingState === 'LIVE' ? payload.accuracyMeters : null,
+                  mapUrl: payload.sharingState === 'LIVE' ? payload.mapUrl : null,
+                }
+          )
+        );
+      }
+    );
+
+    for (const evtName of ['nearby-help:request', 'nearby-help:accepted', 'nearby-help:cleared', 'nearby-help:message']) {
+      socket.on(evtName, (payload: Record<string, unknown>) => {
+        if (cancelled) return;
+        for (const listener of nearbyHelpListenersRef.current) {
+          listener(evtName, payload || {});
+        }
+      });
+    }
 
     socket.on('sos:recipient-status', (payload: SosRecipientStatusUpdatePayload) => {
       if (cancelled) return;
@@ -304,6 +375,8 @@ export const EmergencyAlertProvider: React.FC<{ children: React.ReactNode }> = (
         pendingAlerts: isAuthenticated ? pendingAlerts : [],
         socketConnected: isAuthenticated ? socketConnected : false,
         subscribeRecipientStatus,
+        subscribeSosCleared,
+        subscribeNearbyHelpUpdates,
         refreshPendingAlerts,
       }}
     >

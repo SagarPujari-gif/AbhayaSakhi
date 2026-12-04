@@ -20,12 +20,17 @@ import {
 import {
   SendEmailResult,
   sendEmergencySosAlertEmail,
+  sendNearbyHelpAlertEmail,
   validateRecipientDomain,
 } from './email.service';
 import { sendEmergencySosSms } from './sms.service';
 import {
+  emitNearbyHelpRequestToUser,
+  emitNearbyHelpStatusToUser,
   emitSosAlertToUser,
+  emitSosClearedToEventRooms,
   emitSosClearedToUser,
+  emitSosLocationToAuthorizedRooms,
   emitSosStatusToOwner,
   getConnectedUserSocketCount,
   registerUserSocketConnectHandler,
@@ -33,10 +38,13 @@ import {
 } from './socket.service';
 import {
   buildEmergencyPushPayload,
+  buildEmergencyResolvedPushPayload,
+  buildNearbyHelpPushPayload,
   getWebPushStatus,
   sendEmergencyWebPush,
   WebPushBatchResult,
 } from './webPush.service';
+import { MatchedHelperNotificationTarget } from '../models/nearbyHelpers.model';
 import type { Socket } from 'socket.io';
 
 /**
@@ -920,6 +928,9 @@ export const notifySosClearedForEvent = async (params: {
   recipientEmail?: string;
   recipientId?: string;
   acknowledgedAt?: string;
+  resolvedAt?: string | null;
+  requesterName?: string;
+  notifyViaPush?: boolean;
 }): Promise<void> => {
   try {
     emitSosStatusToOwner(params.ownerUserId, {
@@ -936,12 +947,28 @@ export const notifySosClearedForEvent = async (params: {
           eventId: params.eventId,
           recipientId: params.recipientId,
           reason: params.reason,
+          resolvedAt: params.resolvedAt ?? null,
         });
       }
       return;
     }
 
+    // Also update sender's own open tabs & public /emergency-ack token sessions immediately
+    emitSosClearedToUser(params.ownerUserId, {
+      eventId: params.eventId,
+      reason: params.reason,
+      resolvedAt: params.resolvedAt ?? null,
+    });
+    if (params.reason === 'RESOLVED' || params.reason === 'CANCELLED' || params.reason === 'EXPIRED') {
+      emitSosClearedToEventRooms(params.eventId, {
+        eventId: params.eventId,
+        reason: params.reason,
+        resolvedAt: params.resolvedAt ?? null,
+      });
+    }
+
     const recipients = await getEventNotificationRecipientsSnapshot(params.eventId);
+    const pushReady = params.notifyViaPush && getWebPushStatus().configured;
     for (const r of recipients) {
       const matched = await findVerifiedUserByEmail(r.email);
       if (matched) {
@@ -949,11 +976,123 @@ export const notifySosClearedForEvent = async (params: {
           eventId: params.eventId,
           recipientId: r.id,
           reason: params.reason,
+          resolvedAt: params.resolvedAt ?? null,
         });
+      }
+      if (pushReady && params.reason === 'RESOLVED') {
+        const subs = await getActivePushSubscriptionsForRecipientEmail(r.email).catch(() => []);
+        if (subs.length > 0) {
+          const payload = buildEmergencyResolvedPushPayload({
+            eventId: params.eventId,
+            recipientId: r.id,
+            senderName: params.requesterName || 'AbhayaSakhi User',
+            resolvedAtIso: params.resolvedAt || new Date().toISOString(),
+          });
+          await sendEmergencyWebPush({ subscriptions: subs, payload }).catch(() => undefined);
+        }
       }
     }
   } catch (err: any) {
     console.warn('⚠️ [EmergencyDispatcher] Failed broadcasting SOS cleared event:', err?.message || err);
+  }
+};
+
+export const broadcastSosLocationUpdate = async (params: {
+  eventId: string;
+  ownerUserId: string;
+  sharingState: 'OFF' | 'LIVE' | 'STOPPED';
+  lat: number | null;
+  lng: number | null;
+  accuracyMeters: number | null;
+  updatedAt: string;
+  recipients: Array<{ recipientId: string; email: string }>;
+  acceptedHelperUserId?: string | null;
+}): Promise<void> => {
+  try {
+    const recipientUserIds: string[] = [];
+    const recipientIds: string[] = [];
+    for (const r of params.recipients) {
+      recipientIds.push(r.recipientId);
+      const matched = await findVerifiedUserByEmail(r.email);
+      if (matched) {
+        recipientUserIds.push(matched.id);
+      }
+    }
+
+    const mapUrl =
+      params.sharingState === 'LIVE' && params.lat !== null && params.lng !== null
+        ? `https://www.openstreetmap.org/?mlat=${params.lat}&mlon=${params.lng}#map=16/${params.lat}/${params.lng}`
+        : null;
+
+    emitSosLocationToAuthorizedRooms({
+      ownerUserId: params.ownerUserId,
+      recipientUserIds,
+      recipientIds,
+      acceptedHelperUserId: params.acceptedHelperUserId ?? null,
+      payload: {
+        eventId: params.eventId,
+        sharingState: params.sharingState,
+        lat: params.sharingState === 'LIVE' ? params.lat : null,
+        lng: params.sharingState === 'LIVE' ? params.lng : null,
+        accuracyMeters: params.sharingState === 'LIVE' ? params.accuracyMeters : null,
+        updatedAt: params.updatedAt,
+        mapUrl,
+      },
+    });
+  } catch (err: any) {
+    console.warn('⚠️ [EmergencyDispatcher] Failed broadcasting SOS location update:', err?.message || err);
+  }
+};
+
+export const notifyMatchedNearbyHelpers = async (
+  notifiedHelpers: MatchedHelperNotificationTarget[]
+): Promise<void> => {
+  if (notifiedHelpers.length === 0) return;
+  const appBase = getAppBaseUrl();
+  const helpUrl = `${appBase}/nearby-help`;
+  const pushConfigured = getWebPushStatus().configured;
+
+  await Promise.all(
+    notifiedHelpers.map(async (target) => {
+      emitNearbyHelpRequestToUser(target.helperUserId, {
+        offerId: target.offerId,
+        requestId: target.offerId,
+        distanceMeters: target.distanceMeters,
+        approximateAreaLabel: target.approximateAreaLabel,
+        expiresAt: target.expiresAt,
+      });
+
+      await sendNearbyHelpAlertEmail({
+        helperEmail: target.helperEmail,
+        helperName: target.helperName,
+        approximateAreaLabel: target.approximateAreaLabel,
+        expiresAtIso: target.expiresAt,
+        reviewUrl: helpUrl,
+      }).catch(() => undefined);
+
+      if (pushConfigured) {
+        const subs = await getActivePushSubscriptionsForRecipientEmail(target.helperEmail).catch(() => []);
+        if (subs.length > 0) {
+          const payload = buildNearbyHelpPushPayload({
+            requestId: target.offerId,
+            offerId: target.offerId,
+            approximateAreaLabel: target.approximateAreaLabel,
+            helpUrl,
+          });
+          await sendEmergencyWebPush({ subscriptions: subs, payload }).catch(() => undefined);
+        }
+      }
+    })
+  );
+};
+
+export const emitNearbyHelpClearedToHelpers = (
+  helperUserIds: string[],
+  requestId: string,
+  reason: 'CANCELLED' | 'RESOLVED' | 'EXPIRED'
+): void => {
+  for (const uid of helperUserIds) {
+    emitNearbyHelpStatusToUser(uid, 'nearby-help:cleared', { requestId, reason });
   }
 };
 
