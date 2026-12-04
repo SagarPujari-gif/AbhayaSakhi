@@ -212,10 +212,11 @@ export const DashboardPage: React.FC = () => {
       {/* Welcome & Verification Header */}
       <Card
         padding="md"
-        className="bg-[#123C38] text-[#FAF8F3] border-[#1E544E] shadow-[0_14px_34px_-14px_rgba(18,60,56,0.45)] flex flex-col md:flex-row md:items-center justify-between gap-4"
+        tone="subtle"
+        className="border-[#D8C5A0]/80 shadow-[0_6px_24px_-10px_rgba(18,60,56,0.12)] flex flex-col md:flex-row md:items-center justify-between gap-4"
       >
         <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden bg-[#1D524C] text-[#D8C5A0] flex items-center justify-center font-semibold text-base sm:text-lg border-2 border-[#D8C5A0]/70 flex-shrink-0">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden bg-[#123C38] text-[#D8C5A0] flex items-center justify-center font-semibold text-base sm:text-lg border-2 border-[#D8C5A0] flex-shrink-0">
             {displayUser?.profilePhotoUrl ? (
               <img
                 src={displayUser.profilePhotoUrl}
@@ -228,7 +229,7 @@ export const DashboardPage: React.FC = () => {
           </div>
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="font-display text-xl sm:text-2xl lg:text-[1.75rem] font-semibold text-white truncate">
+              <h1 className="font-display text-xl sm:text-2xl lg:text-[1.75rem] font-semibold text-[#123C38] truncate">
                 Welcome, {displayUser?.fullName}
               </h1>
               <RoleBadge role={displayUser?.role} size="sm" />
@@ -236,7 +237,7 @@ export const DashboardPage: React.FC = () => {
                 {displayUser?.isVerified ? 'Email Verified' : 'Pending Verification'}
               </StatusBadge>
             </div>
-            <p className="text-xs sm:text-sm text-[#D5E1DD] truncate">
+            <p className="text-xs sm:text-sm text-[#5E6866] truncate">
               {displayUser?.email}
               {displayUser?.emailVerifiedAt
                 ? ` • Verified ${formatIndianDate(displayUser.emailVerifiedAt)}`
@@ -258,9 +259,9 @@ export const DashboardPage: React.FC = () => {
 
           <Link
             to="/profile"
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl border border-white/20 bg-white/10 text-white text-xs sm:text-sm font-medium hover:bg-white/20 transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5E0D5] bg-white text-[#123C38] text-xs sm:text-sm font-semibold hover:bg-[#E8F0EB]/60 transition-colors"
           >
-            <UserIcon className="w-4 h-4 text-[#D8C5A0]" />
+            <UserIcon className="w-4 h-4 text-[#116B68]" />
             <span>Profile</span>
           </Link>
 

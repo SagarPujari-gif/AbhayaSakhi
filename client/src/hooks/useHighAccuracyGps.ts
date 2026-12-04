@@ -166,22 +166,26 @@ export function useHighAccuracyGps({
       geoOptions
     );
 
-    // Trigger an immediate fresh fix if the tab returns to the foreground while active
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible' && !cancelled) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => handlePosition(pos, true),
-          handleError,
-          geoOptions
-        );
-      }
+    // Trigger an immediate fresh fix when returning to the tab, unlocking, or restoring bfcache
+    const refreshActiveFix = () => {
+      if (cancelled) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => handlePosition(pos, true),
+        handleError,
+        geoOptions
+      );
     };
-    document.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('visibilitychange', refreshActiveFix);
+    window.addEventListener('pageshow', refreshActiveFix);
+    window.addEventListener('focus', refreshActiveFix);
 
     return () => {
       cancelled = true;
       navigator.geolocation.clearWatch(watchId);
-      document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('visibilitychange', refreshActiveFix);
+      window.removeEventListener('pageshow', refreshActiveFix);
+      window.removeEventListener('focus', refreshActiveFix);
     };
   }, [journeyId, sharingState, shareLocation, isOnline, restartNonce]);
 

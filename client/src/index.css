@@ -17,6 +17,12 @@
   }
 }
 
+.abhaya-map-root {
+  isolation: isolate;
+  position: relative;
+  z-index: 0;
+}
+
 .abhaya-map-root .leaflet-container {
   font-family: var(--font-sans);
   background: #edf2f1;

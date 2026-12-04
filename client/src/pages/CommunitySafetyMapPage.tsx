@@ -6,7 +6,6 @@ import {
   Building2,
   Compass,
   Filter,
-  Info,
   Layers,
   Map as MapIcon,
   MessageSquarePlus,
@@ -293,9 +292,9 @@ export const CommunitySafetyMapPage: React.FC = () => {
   const [showConcernsLayer, setShowConcernsLayer] = useState(true);
   const [showReviewedLayer, setShowReviewedLayer] = useState(true);
   const [showFacilitiesLayer, setShowFacilitiesLayer] = useState(true);
-  const [showDensityLayer, setShowDensityLayer] = useState(false);
+  const [showDensityLayer] = useState(false);
+  const [, setShowFacilityInfo] = useState(false);
   const [showLayerPopover, setShowLayerPopover] = useState(false);
-  const [showFacilityInfo, setShowFacilityInfo] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Public Places Filters (OpenStreetMap Overpass — [] means all 8 categories)
@@ -1469,6 +1468,320 @@ export const CommunitySafetyMapPage: React.FC = () => {
           </div>
         )}
 
+        {/* DEDICATED NON-OVERLAPPING MAP TOOLBAR & FILTERS */}
+        <div className="bg-white border border-[#E5E0D5] rounded-2xl p-3 sm:p-4 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <form
+              onSubmit={handleSearchPlaces}
+              className="relative flex-1 min-w-[210px] max-w-md flex items-center bg-[#FAF8F3] border border-[#E5E0D5] rounded-xl overflow-hidden"
+            >
+              <Search className="w-4 h-4 text-[#5E6866] ml-3 flex-shrink-0" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search place, road, metro, landmark..."
+                className="w-full px-2.5 py-2 text-xs sm:text-sm text-[#242B2A] bg-transparent focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchResults([]);
+                  }}
+                  className="px-1.5 text-[#5E6866] hover:text-[#242B2A]"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={isSearchingPlace}
+                className="px-3.5 py-2 text-xs font-semibold bg-[#116B68] text-white hover:bg-[#123C38]"
+              >
+                {isSearchingPlace ? '...' : 'Search'}
+              </button>
+            </form>
+
+            <button
+              type="button"
+              onClick={handleLocateMe}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#116B68] text-[#116B68] text-xs font-semibold hover:bg-[#E8F0EB]/60"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Use My GPS</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSearchThisMapArea}
+              disabled={isLoadingFacilities}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#116B68] border border-[#116B68] text-white text-xs font-semibold hover:bg-[#123C38]"
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              <span>{isLoadingFacilities ? 'Loading...' : 'Find Places Here'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowLayerPopover((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                showLayerPopover || showFacilitiesLayer || showDensityLayer
+                  ? 'bg-[#E8F0EB]/60 border-[#116B68] text-[#123C38]'
+                  : 'bg-white border-[#E5E0D5] text-[#242B2A] hover:bg-[#FAF8F3]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Layers</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((v) => !v)}
+              className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#E5E0D5] text-xs font-semibold text-[#242B2A]"
+            >
+              <Filter className="w-3.5 h-3.5 text-[#116B68]" />
+              <span>{mobileFiltersOpen ? 'Hide Filters' : 'Filters'}</span>
+            </button>
+
+            {mapClickPickMode && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#116B68] text-white text-xs font-semibold">
+                Click map to place{' '}
+                {mapClickPickMode === 'ORIGIN' ? 'Start Pin' : 'Destination Pin'}
+                <button
+                  type="button"
+                  onClick={() => setMapClickPickMode(null)}
+                  className="underline ml-1"
+                >
+                  Cancel
+                </button>
+              </span>
+            )}
+          </div>
+
+          {searchResults.length > 0 && (
+            <div className="max-w-xl bg-white border border-[#E5E0D5] rounded-xl shadow-md divide-y divide-[#EFECE4] overflow-hidden text-xs">
+              {searchProviderLabel && (
+                <div className="px-3 py-1.5 bg-[#FAF8F3] text-[10px] font-semibold uppercase tracking-wide text-[#5E6866]">
+                  Suggestions via {searchProviderLabel}
+                </div>
+              )}
+              {searchResults.map((res) => (
+                <button
+                  key={res.placeId}
+                  type="button"
+                  onClick={() => handlePickSearchResult(res)}
+                  className="w-full text-left px-3 py-2.5 hover:bg-[#E8F0EB]/50 text-[#242B2A] flex items-center justify-between gap-2"
+                >
+                  <span className="truncate">{res.displayName}</span>
+                  <span className="text-[10px] uppercase text-[#116B68] font-semibold flex-shrink-0">
+                    {res.type}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {showLayerPopover && (
+            <div className="bg-[#FAF8F3] border border-[#E5E0D5] rounded-xl p-3 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-[#242B2A]">Map Layers</span>
+                <button
+                  type="button"
+                  onClick={() => setShowLayerPopover(false)}
+                  className="text-[#5E6866] hover:text-[#242B2A]"
+                  aria-label="Close layers menu"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTileStyle((s) => (s === 'primary' ? 'fallback' : 'primary'))
+                  }
+                  className="flex items-center justify-between px-2.5 py-2 rounded-lg border border-[#E5E0D5] bg-white hover:border-[#116B68] text-left"
+                >
+                  <span className="font-medium text-[#242B2A]">Road Style</span>
+                  <span className="text-[10px] font-semibold text-[#116B68]">
+                    {tileStyle === 'primary' ? 'OSM Std' : 'OSM HOT'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowReviewedLayer((v) => !v)}
+                  className={`flex items-center justify-between px-2.5 py-2 rounded-lg border text-left ${
+                    showReviewedLayer
+                      ? 'bg-[#E8F0EB] border-[#116B68] text-[#116B68]'
+                      : 'bg-white border-[#E5E0D5] text-[#5E6866]'
+                  }`}
+                >
+                  <span className="font-medium">Moderator Reviewed</span>
+                  <span className="text-[10px] font-bold">
+                    {showReviewedLayer ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleFacilitiesLayer}
+                  className={`flex items-center justify-between px-2.5 py-2 rounded-lg border text-left ${
+                    showFacilitiesLayer
+                      ? 'bg-[#EFF6FF] border-[#2563EB] text-[#1D4ED8]'
+                      : 'bg-white border-[#E5E0D5] text-[#242B2A]'
+                  }`}
+                >
+                  <span className="font-medium">Public Places</span>
+                  <span className="text-[10px] font-bold">
+                    {isLoadingFacilities
+                      ? '...'
+                      : showFacilitiesLayer
+                        ? facilityAvailable
+                          ? `${facilities.length} found`
+                          : 'Unavailable'
+                        : 'OFF'}
+                  </span>
+                </button>
+
+                {(isAuthenticated || isStaffModerator) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowConcernsLayer((v) => !v)}
+                    className={`flex items-center justify-between px-2.5 py-2 rounded-lg border text-left ${
+                      showConcernsLayer
+                        ? 'bg-[#FFF7ED] border-[#EA580C] text-[#9A3412]'
+                        : 'bg-white border-[#E5E0D5] text-[#5E6866]'
+                    }`}
+                  >
+                    <span className="font-medium">Pending Reports</span>
+                    <span className="text-[10px] font-bold">
+                      {showConcernsLayer ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className={`${mobileFiltersOpen ? 'flex' : 'hidden lg:flex'} flex-col gap-2.5 pt-2 border-t border-[#EFECE4]`}>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                aria-pressed={selectedFacilityKinds.length === 0}
+                onClick={() => {
+                  setSelectedFacilityKinds([]);
+                  setShowFacilitiesLayer(true);
+                }}
+                className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                  selectedFacilityKinds.length === 0
+                    ? 'bg-[#123C38] border-[#123C38] text-white'
+                    : 'bg-[#FAF8F3] border-[#E5E0D5] text-[#242B2A] hover:border-[#116B68]'
+                }`}
+              >
+                All Public Places ({facilityCategoryCounts.total})
+              </button>
+              {(Object.keys(FACILITY_PALETTE) as OsmSafetyFacilityKind[]).map((kind) => {
+                const isSelected = selectedFacilityKinds.includes(kind);
+                const count = facilityCategoryCounts.counts[kind] ?? 0;
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      setSelectedFacilityKinds((prev) => toggleFacilityCategorySelection(prev, kind));
+                      setShowFacilitiesLayer(true);
+                      setSelectedFacility(null);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                      isSelected
+                        ? 'bg-[#123C38] border-[#123C38] text-white'
+                        : 'bg-[#FAF8F3] border-[#E5E0D5] text-[#242B2A] hover:border-[#116B68]'
+                    }`}
+                  >
+                    {FACILITY_PALETTE[kind].shortLabel} ({count})
+                  </button>
+                );
+              })}
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="px-2.5 py-1.5 rounded-full text-[11px] font-semibold border border-[#C93B3B] bg-[#FDF4F4] text-[#B12F2F] hover:bg-[#FEE2E2]"
+                >
+                  Reset Filters
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Nearby places distance radius"
+                value={String(facilityRadiusMeters)}
+                onChange={(e) => setFacilityRadiusMeters(Number(e.target.value))}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FAF8F3] border border-[#E5E0D5] text-[#242B2A]"
+              >
+                {FACILITY_RADIUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={String(opt.value)}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Community concern category filter"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FAF8F3] border border-[#E5E0D5] text-[#242B2A]"
+              >
+                {categoryOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Moderation visibility filter"
+                value={moderationFilter}
+                onChange={(e) =>
+                  setModerationFilter(
+                    e.target.value as 'ALL_VISIBLE' | 'COMMUNITY_CONCERN' | 'MODERATOR_REVIEWED'
+                  )
+                }
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FAF8F3] border border-[#E5E0D5] text-[#242B2A]"
+              >
+                <option value="ALL_VISIBLE">All Visible</option>
+                <option value="MODERATOR_REVIEWED">Moderator Reviewed Only</option>
+                {(isAuthenticated || isStaffModerator) && (
+                  <option value="COMMUNITY_CONCERN">
+                    {isStaffModerator ? 'Pending Queue Only' : 'My Pending Submissions'}
+                  </option>
+                )}
+              </select>
+
+              <select
+                aria-label="Date range filter"
+                value={String(daysFilter)}
+                onChange={(e) =>
+                  setDaysFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))
+                }
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FAF8F3] border border-[#E5E0D5] text-[#242B2A]"
+              >
+                <option value="ALL">All Dates</option>
+                <option value="7">Last 7 Days</option>
+                <option value="30">Last 30 Days</option>
+                <option value="90">Last 90 Days</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
         {/* MAP-FIRST CANVAS + INSPECTOR */}
         <div className="flex flex-col lg:flex-row gap-4 items-stretch">
           {/* Fullscreen-capable interactive map root wrapper */}
@@ -1503,388 +1816,6 @@ export const CommunitySafetyMapPage: React.FC = () => {
               heightClassName="h-[70vh] min-h-[470px] sm:h-[630px] lg:h-[720px]"
               ariaLabel="Community Safety Intelligence OpenStreetMap"
               mapInstanceRef={mapRef}
-              topLeftOverlay={
-                <div className="flex flex-col gap-2 w-full">
-                  <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
-                    <form
-                      onSubmit={handleSearchPlaces}
-                      className="relative flex-1 min-w-[200px] max-w-md flex items-center bg-white/95 border border-[#E5E0D5] rounded-xl shadow-sm overflow-hidden"
-                    >
-                      <Search className="w-4 h-4 text-[#5E6866] ml-3 flex-shrink-0" />
-                      <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search place, road, metro, landmark..."
-                        className="w-full px-2.5 py-2.5 sm:py-2 text-xs sm:text-sm text-[#242B2A] bg-transparent focus:outline-none"
-                      />
-                      {searchQuery && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSearchQuery('');
-                            setSearchResults([]);
-                          }}
-                          className="px-1.5 text-[#5E6866] hover:text-[#242B2A]"
-                          aria-label="Clear search"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      <button
-                        type="submit"
-                        disabled={isSearchingPlace}
-                        className="px-3 py-2.5 sm:py-2 text-xs font-semibold bg-[#116B68] text-white hover:bg-[#0D5552]"
-                      >
-                        {isSearchingPlace ? '...' : 'Search'}
-                      </button>
-                    </form>
-
-                    <button
-                      type="button"
-                      onClick={handleLocateMe}
-                      className="inline-flex items-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl bg-white/95 border border-[#116B68] text-[#116B68] text-xs font-semibold shadow-sm hover:bg-[#F0FDFA]"
-                    >
-                      <Navigation className="w-3.5 h-3.5" />
-                      <span>Use My GPS</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleSearchThisMapArea}
-                      disabled={isLoadingFacilities}
-                      className="inline-flex items-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl bg-[#116B68] border border-[#116B68] text-white text-xs font-semibold shadow-sm hover:bg-[#0D5552]"
-                    >
-                      <Building2 className="w-3.5 h-3.5" />
-                      <span>{isLoadingFacilities ? 'Loading...' : 'Find Places Here'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowLayerPopover((v) => !v)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl border text-xs font-semibold shadow-sm transition-colors ${
-                        showLayerPopover || showFacilitiesLayer || showDensityLayer
-                          ? 'bg-white/95 border-[#1D4ED8] text-[#1D4ED8]'
-                          : 'bg-white/95 border-[#E5E0D5] text-[#242B2A] hover:bg-[#FAF8F3]'
-                      }`}
-                    >
-                      <Layers className="w-3.5 h-3.5" />
-                      <span>Layers</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setMobileFiltersOpen((v) => !v)}
-                      className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/95 border border-[#E5E0D5] text-xs font-semibold text-[#242B2A] shadow-sm"
-                    >
-                      <Filter className="w-3.5 h-3.5 text-[#116B68]" />
-                      <span>Filters</span>
-                    </button>
-
-                    {mapClickPickMode && (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#116B68] text-white text-xs font-semibold shadow-sm">
-                        Click map to place{' '}
-                        {mapClickPickMode === 'ORIGIN' ? 'Start Pin' : 'Destination Pin'}
-                        <button
-                          type="button"
-                          onClick={() => setMapClickPickMode(null)}
-                          className="underline ml-1"
-                        >
-                          Cancel
-                        </button>
-                      </span>
-                    )}
-                  </div>
-
-                  {searchResults.length > 0 && (
-                    <div className="pointer-events-auto max-w-md bg-white border border-[#E5E0D5] rounded-xl shadow-lg divide-y divide-[#EFECE4] overflow-hidden text-xs">
-                      {searchProviderLabel && (
-                        <div className="px-3 py-1.5 bg-[#FAF8F3] text-[10px] font-semibold uppercase tracking-wide text-[#5E6866]">
-                          Suggestions via {searchProviderLabel}
-                        </div>
-                      )}
-                      {searchResults.map((res) => (
-                        <button
-                          key={res.placeId}
-                          type="button"
-                          onClick={() => handlePickSearchResult(res)}
-                          className="w-full text-left px-3 py-2.5 hover:bg-[#F0FDFA] text-[#242B2A] flex items-center justify-between gap-2"
-                        >
-                          <span className="truncate">{res.displayName}</span>
-                          <span className="text-[10px] uppercase text-[#116B68] font-semibold flex-shrink-0">
-                            {res.type}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {showLayerPopover && (
-                    <div className="pointer-events-auto max-w-md bg-white border border-[#E5E0D5] rounded-xl shadow-lg p-3 space-y-2.5 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-[#242B2A]">Map Layers</span>
-                        <button
-                          type="button"
-                          onClick={() => setShowLayerPopover(false)}
-                          className="text-[#5E6866] hover:text-[#242B2A]"
-                          aria-label="Close layers menu"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTileStyle((s) => (s === 'primary' ? 'fallback' : 'primary'))
-                          }
-                          className="flex items-center justify-between px-2.5 py-2 rounded-lg border border-[#E5E0D5] bg-[#FAF8F3] hover:border-[#116B68] text-left"
-                        >
-                          <span className="font-medium text-[#242B2A]">Road Style</span>
-                          <span className="text-[10px] font-semibold text-[#116B68]">
-                            {tileStyle === 'primary' ? 'OSM Std' : 'OSM HOT'}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setShowReviewedLayer((v) => !v)}
-                          className={`flex items-center justify-between px-2.5 py-2 rounded-lg border text-left ${
-                            showReviewedLayer
-                              ? 'bg-[#F0FDFA] border-[#116B68] text-[#116B68]'
-                              : 'bg-white border-[#E5E0D5] text-[#5E6866]'
-                          }`}
-                        >
-                          <span className="font-medium">Moderator Reviewed</span>
-                          <span className="text-[10px] font-bold">
-                            {showReviewedLayer ? 'ON' : 'OFF'}
-                          </span>
-                        </button>
-
-                        {(isAuthenticated || isStaffModerator) && (
-                          <button
-                            type="button"
-                            onClick={() => setShowConcernsLayer((v) => !v)}
-                            className={`flex items-center justify-between px-2.5 py-2 rounded-lg border text-left ${
-                              showConcernsLayer
-                                ? 'bg-[#FFFBEB] border-[#F59E0B] text-[#B45309]'
-                                : 'bg-white border-[#E5E0D5] text-[#5E6866]'
-                            }`}
-                          >
-                            <span className="font-medium">
-                              {isStaffModerator ? 'Pending Queue' : 'My Pending Items'}
-                            </span>
-                            <span className="text-[10px] font-bold">
-                              {showConcernsLayer ? 'ON' : 'OFF'}
-                            </span>
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => setShowDensityLayer((v) => !v)}
-                          className={`flex items-center justify-between px-2.5 py-2 rounded-lg border text-left ${
-                            showDensityLayer
-                              ? 'bg-[#FFF7ED] border-[#EA580C] text-[#C2410C]'
-                              : 'bg-white border-[#E5E0D5] text-[#5E6866]'
-                          }`}
-                        >
-                          <span className="font-medium">Area Density (&ge;3)</span>
-                          <span className="text-[10px] font-bold">
-                            {showDensityLayer ? 'ON' : 'OFF'}
-                          </span>
-                        </button>
-                      </div>
-
-                      <div className="pt-2 border-t border-[#EFECE4] space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={handleToggleFacilitiesLayer}
-                            className={`flex-1 flex items-center justify-between px-2.5 py-2 rounded-lg border text-left ${
-                              showFacilitiesLayer
-                                ? 'bg-[#EFF6FF] border-[#2563EB] text-[#1D4ED8]'
-                                : 'bg-white border-[#E5E0D5] text-[#242B2A]'
-                            }`}
-                          >
-                            <span className="inline-flex items-center gap-1.5 font-medium">
-                              <Building2 className="w-3.5 h-3.5" />
-                              <span>Public Safety Infrastructure</span>
-                            </span>
-                            <span className="text-[10px] font-bold">
-                              {isLoadingFacilities
-                                ? '...'
-                                : showFacilitiesLayer
-                                  ? facilityAvailable
-                                    ? `${facilities.length} found`
-                                    : 'Unavailable'
-                                  : 'OFF'}
-                            </span>
-                          </button>
-
-                          {showFacilitiesLayer && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={handleRetryFacilities}
-                                disabled={isLoadingFacilities}
-                                className="px-2.5 py-2 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#FAF8F3] text-[#116B68] font-semibold"
-                              >
-                                Retry
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setShowFacilityInfo((v) => !v)}
-                                className="p-2 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#FAF8F3] text-[#5E6866]"
-                                aria-label="Infrastructure layer status and info"
-                              >
-                                <Info className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          )}
-                        </div>
-
-                        {showFacilitiesLayer && showFacilityInfo && (
-                          <p className="text-[11px] text-[#5E6866] bg-[#FAF8F3] border border-[#E5E0D5] rounded-lg px-2.5 py-2 leading-relaxed">
-                            {facilityNotice ||
-                              'Displays real OpenStreetMap police stations, hospitals, pharmacies, and transit stops near map center.'}
-                          </p>
-                        )}
-                      </div>
-
-                      {activeRoute && (
-                        <div className="pt-2 border-t border-[#EFECE4] flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-[#0369A1]">
-                            Active Route: {(activeRoute.distanceMeters / 1000).toFixed(2)} km
-                          </span>
-                          <button
-                            type="button"
-                            onClick={handleClearRoute}
-                            className="text-[#E65D5D] font-semibold hover:underline"
-                          >
-                            Clear Route
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div
-                    className={`${
-                      mobileFiltersOpen ? 'flex' : 'hidden lg:flex'
-                    } pointer-events-auto flex-wrap items-center gap-1.5`}
-                  >
-                    <button
-                      type="button"
-                      aria-pressed={selectedFacilityKinds.length === 0}
-                      onClick={() => {
-                        setSelectedFacilityKinds([]);
-                        setShowFacilitiesLayer(true);
-                      }}
-                      className={`px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold border shadow-xs transition-colors ${
-                        selectedFacilityKinds.length === 0
-                          ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                          : 'bg-white/95 border-[#E5E0D5] text-[#242B2A] hover:border-[#1D4ED8]'
-                      }`}
-                    >
-                      All Public Places ({facilityCategoryCounts.total})
-                    </button>
-                    {(Object.keys(FACILITY_PALETTE) as OsmSafetyFacilityKind[]).map((kind) => {
-                      const isSelected = selectedFacilityKinds.includes(kind);
-                      const count = facilityCategoryCounts.counts[kind] ?? 0;
-                      return (
-                        <button
-                          key={kind}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => {
-                            setSelectedFacilityKinds((prev) => toggleFacilityCategorySelection(prev, kind));
-                            setShowFacilitiesLayer(true);
-                            setSelectedFacility(null);
-                          }}
-                          className={`px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold border shadow-xs transition-colors ${
-                            isSelected
-                              ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                              : 'bg-white/95 border-[#E5E0D5] text-[#242B2A] hover:border-[#1D4ED8]'
-                          }`}
-                        >
-                          {FACILITY_PALETTE[kind].shortLabel} ({count})
-                        </button>
-                      );
-                    })}
-
-                    {hasActiveFilters && (
-                      <button
-                        type="button"
-                        onClick={handleResetFilters}
-                        className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold border border-[#E65D5D] bg-[#FDF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] shadow-xs"
-                      >
-                        Reset Filters
-                      </button>
-                    )}
-
-                    <select
-                      aria-label="Nearby places distance radius"
-                      value={String(facilityRadiusMeters)}
-                      onChange={(e) => setFacilityRadiusMeters(Number(e.target.value))}
-                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#E5E0D5] text-[#242B2A] shadow-xs"
-                    >
-                      {FACILITY_RADIUS_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={String(opt.value)}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-
-                    <select
-                      aria-label="Community concern category filter"
-                      value={categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value)}
-                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#E5E0D5] text-[#242B2A] shadow-xs"
-                    >
-                      {categoryOptions.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-
-                    <select
-                      aria-label="Moderation visibility filter"
-                      value={moderationFilter}
-                      onChange={(e) =>
-                        setModerationFilter(
-                          e.target.value as 'ALL_VISIBLE' | 'COMMUNITY_CONCERN' | 'MODERATOR_REVIEWED'
-                        )
-                      }
-                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#E5E0D5] text-[#242B2A] shadow-xs"
-                    >
-                      <option value="ALL_VISIBLE">All Visible</option>
-                      <option value="MODERATOR_REVIEWED">Moderator Reviewed Only</option>
-                      {(isAuthenticated || isStaffModerator) && (
-                        <option value="COMMUNITY_CONCERN">
-                          {isStaffModerator ? 'Pending Queue Only' : 'My Pending Submissions'}
-                        </option>
-                      )}
-                    </select>
-
-                    <select
-                      aria-label="Date range filter"
-                      value={String(daysFilter)}
-                      onChange={(e) =>
-                        setDaysFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))
-                      }
-                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#E5E0D5] text-[#242B2A] shadow-xs"
-                    >
-                      <option value="ALL">All Dates</option>
-                      <option value="7">Last 7 Days</option>
-                      <option value="30">Last 30 Days</option>
-                      <option value="90">Last 90 Days</option>
-                    </select>
-                  </div>
-                </div>
-              }
               bottomLeftOverlay={
                 <div className="pointer-events-auto hidden sm:flex flex-wrap items-center gap-2.5 bg-white/95 border border-[#E5E0D5] rounded-xl px-3 py-1.5 text-[11px] shadow-sm">
                   <span className="inline-flex items-center gap-1.5 text-[#242B2A] font-medium">
