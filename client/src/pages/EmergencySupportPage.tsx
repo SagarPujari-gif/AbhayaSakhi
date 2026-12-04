@@ -422,7 +422,7 @@ export const EmergencySupportPage: React.FC = () => {
         setIsLocating(false);
         setLocationCoords(null);
         setLocationStatusMsg(
-          `Location permission denied or unavailable (${err.message}). SOS can still be activated without coordinates.`
+          `Location permission denied or unavailable (${err.message}). Retry GPS or choose "Do not share my location".`
         );
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
@@ -441,6 +441,47 @@ export const EmergencySupportPage: React.FC = () => {
       return;
     }
 
+    let resolvedCoords = locationCoords;
+    if (locationChoice === 'SHARE' && !resolvedCoords) {
+      if (!navigator.geolocation) {
+        setErrorMessage(
+          'Browser geolocation is unavailable on this device. Switch to "Do not share my location" to send SOS without GPS.'
+        );
+        return;
+      }
+      setIsLocating(true);
+      setLocationStatusMsg('Acquiring current GPS fix before activating SOS...');
+      resolvedCoords = await new Promise<{ lat: number; lng: number; accuracy: number } | null>(
+        (resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              resolve({
+                lat: Number(pos.coords.latitude.toFixed(6)),
+                lng: Number(pos.coords.longitude.toFixed(6)),
+                accuracy: Math.round(pos.coords.accuracy),
+              });
+            },
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
+          );
+        }
+      );
+      setIsLocating(false);
+      if (!resolvedCoords) {
+        setLocationStatusMsg(
+          'GPS permission denied, unavailable, or timed out. Retry GPS or select "Do not share my location".'
+        );
+        setErrorMessage(
+          'Unable to acquire your live GPS location. Please allow location permission and retry, or select "Do not share my location" to continue without GPS.'
+        );
+        return;
+      }
+      setLocationCoords(resolvedCoords);
+      setLocationStatusMsg(
+        `GPS acquired (${resolvedCoords.lat.toFixed(4)}, ${resolvedCoords.lng.toFixed(4)} • ±${resolvedCoords.accuracy}m).`
+      );
+    }
+
     if (selectedIds.length === 0 && !wantsOfficial112) {
       setErrorMessage(
         'Select at least one verified, consenting trusted contact OR check "I want to contact official emergency services (112)".'
@@ -448,9 +489,9 @@ export const EmergencySupportPage: React.FC = () => {
       return;
     }
 
-    if (requestNearbyHelpers && (!nearbyConsentAccepted || !locationCoords)) {
+    if (requestNearbyHelpers && (!nearbyConsentAccepted || !resolvedCoords)) {
       setErrorMessage(
-        !locationCoords
+        !resolvedCoords
           ? 'Nearby Verified Helpers (1 km) requires an active browser GPS position. Capture GPS under "Share my live location" or uncheck Nearby Verified Helpers.'
           : 'Confirm explicit consent to share a coarse 1 km help request with verified nearby helpers.'
       );
@@ -476,12 +517,12 @@ export const EmergencySupportPage: React.FC = () => {
       idempotencyKey: activationKeyRef.current,
       selectedContactIds: selectedIds,
       wantsOfficial112,
-      shareLocation: Boolean(shareLocation && locationCoords),
-      locationLat: locationCoords?.lat ?? null,
-      locationLng: locationCoords?.lng ?? null,
-      locationAccuracyMeters: locationCoords?.accuracy ?? null,
-      locationLabel: locationCoords
-        ? `Lat ${locationCoords.lat}, Lng ${locationCoords.lng} (±${locationCoords.accuracy}m)`
+      shareLocation: Boolean(shareLocation && resolvedCoords),
+      locationLat: resolvedCoords?.lat ?? null,
+      locationLng: resolvedCoords?.lng ?? null,
+      locationAccuracyMeters: resolvedCoords?.accuracy ?? null,
+      locationLabel: resolvedCoords
+        ? `Lat ${resolvedCoords.lat}, Lng ${resolvedCoords.lng} (±${resolvedCoords.accuracy}m)`
         : null,
       note: sosNote.trim() || null,
       mode: 'CONFIRMATION_PENDING',
@@ -843,19 +884,38 @@ export const EmergencySupportPage: React.FC = () => {
                     </p>
                     <StatusBadge
                       tone={
-                        sosSharingLive
-                          ? sosGpsState === 'LIVE'
-                            ? 'success'
-                            : 'warning'
-                          : 'neutral'
+                        activeEvent.locationSharingState === 'STOPPED'
+                          ? 'neutral'
+                          : !activeEvent.shareLocation
+                            ? 'neutral'
+                            : sosGpsState === 'LIVE' &&
+                                activeEvent.locationLat !== null &&
+                                activeEvent.locationLng !== null
+                              ? 'success'
+                              : sosGpsState === 'DENIED'
+                                ? 'emergency'
+                                : 'warning'
                       }
                       size="sm"
                     >
                       {activeEvent.locationSharingState === 'STOPPED'
-                        ? 'Stopped'
+                        ? activeEvent.locationRevokedAt
+                          ? 'REVOKED'
+                          : 'STOPPED'
                         : !activeEvent.shareLocation
-                          ? 'Disabled'
-                          : `GPS: ${sosGpsState}`}
+                          ? 'NOT_ENABLED'
+                          : !isOnline
+                            ? 'PAUSED'
+                            : sosGpsState === 'DENIED'
+                              ? 'FAILED'
+                              : sosGpsState === 'UNAVAILABLE' || sosGpsState === 'TIMEOUT'
+                                ? 'TEMPORARILY_UNAVAILABLE'
+                                : sosGpsState === 'UPDATING' || isLocating
+                                  ? 'ACQUIRING_LOCATION'
+                                  : activeEvent.locationLat !== null &&
+                                      activeEvent.locationLng !== null
+                                    ? 'ACTIVE'
+                                    : 'AWAITING_PERMISSION'}
                     </StatusBadge>
                   </div>
 

@@ -528,7 +528,13 @@ export const EmergencyAckPage: React.FC = () => {
                     points={livePoints}
                     updatedAt={preview.locationUpdatedAt || preview.activatedAt}
                     sharingState={preview.locationSharingState === 'STOPPED' ? 'STOPPED' : 'LIVE'}
-                    stale={false}
+                    stale={
+                      preview.locationSharingState === 'LIVE' &&
+                      Boolean(preview.locationUpdatedAt || preview.activatedAt) &&
+                      Date.now() -
+                        new Date(preview.locationUpdatedAt || preview.activatedAt).getTime() >
+                        2 * 60 * 1000
+                    }
                     compact
                   />
                 </div>
