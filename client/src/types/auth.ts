@@ -70,6 +70,9 @@ export interface User {
   emailVerifiedAt?: string | null;
   termsAcceptedAt?: string | null;
   nearbyHelper?: AdminUserNearbyHelperSummary | null;
+  loginCount?: number;
+  firstLoginAt?: string | null;
+  lastLoginAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

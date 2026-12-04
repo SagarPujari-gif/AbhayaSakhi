@@ -706,7 +706,7 @@ describe('Phase 3: Production Readiness (Avatars, Neon SSL, Monitor Startup, Mig
     assert(files.includes('014_email_provider_acceptance_states.sql'));
     assert(files.includes('015_persistent_avatar_storage.sql'));
     assert(files.includes('016_emergency_push_and_offline_recovery.sql'));
-    assert.equal(files[files.length - 1], '017_live_sos_location_and_nearby_helpers.sql');
+    assert.equal(files[files.length - 1], '018_user_login_tracking.sql');
 
     const migration015Sql = fs.readFileSync(path.join(migrationsDir, '015_persistent_avatar_storage.sql'), 'utf8');
     assert.match(migration015Sql, /CREATE TABLE IF NOT EXISTS user_avatars/i);

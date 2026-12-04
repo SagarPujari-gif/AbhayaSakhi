@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
@@ -8,6 +9,7 @@ import {
   findUserById,
   createUser,
   incrementUserTokenVersion,
+  recordSuccessfulLogin,
   toSafeUser,
 } from '../models/user.model';
 import {
@@ -339,6 +341,9 @@ export const login = async (
     const token = signToken(user.id, user.token_version);
     setSessionCookie(res, token);
     ensureCsrfCookie(req, res);
+
+    // Record successful sign-in once per authenticated login request
+    await recordSuccessfulLogin(user.id, 'PASSWORD', crypto.randomUUID());
 
     res.status(200).json({
       status: 'ok',

@@ -677,6 +677,54 @@ export async function getAdminUsersApi(query?: AdminUserQuery): Promise<AdminUse
   }
 }
 
+export interface UserLoginHistoryItem {
+  id: string;
+  userId: string;
+  loggedInAt: string;
+  authMethod: string;
+  sessionId: string | null;
+}
+
+export interface UserLoginHistoryResponse {
+  userId: string;
+  loginCount: number;
+  firstLoginAt: string | null;
+  lastLoginAt: string | null;
+  history: UserLoginHistoryItem[];
+}
+
+export async function getAdminUserLoginHistoryApi(
+  userId: string,
+  limit = 50
+): Promise<WorkspaceResult<UserLoginHistoryResponse>> {
+  try {
+    const response = await apiFetch(
+      `/api/admin/users/${encodeURIComponent(userId)}/login-history?limit=${limit}`,
+      { method: 'GET' }
+    );
+    if (!response.ok) {
+      const errorData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errorData, response.status) };
+    }
+    const data = await response.json();
+    return {
+      success: true,
+      data: {
+        userId: data.userId,
+        loginCount: Number(data.loginCount ?? 0),
+        firstLoginAt: data.firstLoginAt ?? null,
+        lastLoginAt: data.lastLoginAt ?? null,
+        history: Array.isArray(data.history) ? data.history : [],
+      },
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Failed to fetch user login history.',
+    };
+  }
+}
+
 export async function getAdminHelperQueueApi(
   status: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' = 'ALL'
 ): Promise<WorkspaceResult<{ schemaReady: boolean; applications: AdminHelperApplication[] }>> {

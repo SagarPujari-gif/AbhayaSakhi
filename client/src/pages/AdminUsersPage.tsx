@@ -18,8 +18,10 @@ import { ProfilePhotoLightbox } from '../components/ui/ProfilePhotoLightbox';
 import {
   adminUpdateHelperVerificationApi,
   getAdminChannelsStatusApi,
+  getAdminUserLoginHistoryApi,
   getAdminUsersApi,
   updateUserRoleApi,
+  type UserLoginHistoryItem,
 } from '../services/api';
 import type { AdminChannelsStatus, AdminPagination, User, UserRole } from '../types/auth';
 import {
@@ -58,6 +60,9 @@ export const AdminUsersPage: React.FC = () => {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [detailUser, setDetailUser] = useState<User | null>(null);
+  const [loginHistory, setLoginHistory] = useState<UserLoginHistoryItem[]>([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [targetUser, setTargetUser] = useState<User | null>(null);
   const [newRole, setNewRole] = useState<UserRole>('USER');
   const [isUpdatingRole, setIsUpdatingRole] = useState<boolean>(false);
@@ -98,6 +103,25 @@ export const AdminUsersPage: React.FC = () => {
       });
     }
   }, [fetchUsers, isAuthenticated]);
+
+  useEffect(() => {
+    if (!detailUser) {
+      setLoginHistory([]);
+      setHistoryError(null);
+      return;
+    }
+    setIsLoadingHistory(true);
+    setHistoryError(null);
+    void getAdminUserLoginHistoryApi(detailUser.id, 50)
+      .then((res) => {
+        if (res.success) {
+          setLoginHistory(res.data.history);
+        } else {
+          setHistoryError(res.error || 'Unable to load login history.');
+        }
+      })
+      .finally(() => setIsLoadingHistory(false));
+  }, [detailUser]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -250,6 +274,9 @@ export const AdminUsersPage: React.FC = () => {
                       <th className="py-3 px-5">Role</th>
                       <th className="py-3 px-5">Status</th>
                       <th className="py-3 px-5">Joined</th>
+                      <th className="py-3 px-5">Sign-ins</th>
+                      <th className="py-3 px-5">First Sign-in</th>
+                      <th className="py-3 px-5">Last Sign-in</th>
                       <th className="py-3 px-5 text-right">Actions</th>
                     </tr>
                   </thead>
@@ -304,6 +331,21 @@ export const AdminUsersPage: React.FC = () => {
                           </td>
                           <td className="py-3.5 px-5 text-xs text-[#5E6866]">
                             {formatIndianDate(u.createdAt)}
+                          </td>
+                          <td className="py-3.5 px-5 text-xs text-[#242B2A] font-medium">
+                            {u.loginCount && u.loginCount > 0 ? (
+                              u.loginCount
+                            ) : (
+                              <span className="text-[#7A8482]" title="Historical counts before tracking began are unavailable">
+                                0 (pre-tracking)
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-5 text-xs text-[#5E6866]">
+                            {u.firstLoginAt ? formatIndianDateTime(u.firstLoginAt) : 'Unavailable'}
+                          </td>
+                          <td className="py-3.5 px-5 text-xs text-[#5E6866]">
+                            {u.lastLoginAt ? formatIndianDateTime(u.lastLoginAt) : 'Unavailable'}
                           </td>
                           <td className="py-3.5 px-5 text-right space-x-2 whitespace-nowrap">
                             <Button
@@ -561,6 +603,49 @@ export const AdminUsersPage: React.FC = () => {
                   </Button>
                 </div>
               </div>
+            </div>
+
+            <div className="pt-3 border-t border-[#E5E0D5] space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-[#5E6866]">
+                  Sign-in History ({detailUser.loginCount ?? 0} tracked)
+                </h4>
+                {!detailUser.firstLoginAt && (
+                  <span className="text-[11px] text-[#7A8482]">
+                    Pre-tracking history unavailable
+                  </span>
+                )}
+              </div>
+              {isLoadingHistory ? (
+                <p className="text-xs text-[#5E6866]">Loading sign-in history...</p>
+              ) : historyError ? (
+                <p className="text-xs text-[#B91C1C]">{historyError}</p>
+              ) : loginHistory.length === 0 ? (
+                <p className="text-xs text-[#5E6866]">
+                  No sign-ins recorded since login tracking was enabled.
+                </p>
+              ) : (
+                <div className="max-h-44 overflow-y-auto rounded-lg border border-[#E5E0D5] divide-y divide-[#EFECE4]">
+                  {loginHistory.map((item) => (
+                    <div
+                      key={item.id}
+                      className="px-3 py-2 text-xs flex items-center justify-between gap-2 bg-[#FAF8F3]/50"
+                    >
+                      <div>
+                        <span className="font-medium text-[#123C38]">
+                          {formatIndianDateTime(item.loggedInAt)}
+                        </span>
+                        <span className="ml-2 text-[#5E6866]">({item.authMethod})</span>
+                      </div>
+                      {item.sessionId && (
+                        <span className="font-mono text-[10px] text-[#7A8482]">
+                          {item.sessionId.slice(0, 8)}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="pt-2 flex justify-end">

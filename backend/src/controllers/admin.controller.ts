@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   getAllUsers,
   findUserById,
+  getUserLoginHistory,
   updateUserRole,
   toSafeUser,
   UserRole,
@@ -113,6 +114,41 @@ export const getAdminUsers = async (
 // -----------------------------------------------------------------
 // PATCH /api/admin/users/:id/role
 // -----------------------------------------------------------------
+
+export const getAdminUserLoginHistory = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const id = String(req.params.id || '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      res.status(400).json({ status: 'error', error: 'Invalid user ID format' });
+      return;
+    }
+    const targetUser = await findUserById(id);
+    if (!targetUser) {
+      res.status(404).json({ status: 'error', error: 'User not found' });
+      return;
+    }
+    const limitParam = typeof req.query.limit === 'string' ? Number(req.query.limit) : 50;
+    const history = await getUserLoginHistory(id, limitParam);
+    res.status(200).json({
+      status: 'ok',
+      userId: id,
+      loginCount: Number(targetUser.login_count ?? 0),
+      firstLoginAt: targetUser.first_login_at
+        ? new Date(targetUser.first_login_at).toISOString()
+        : null,
+      lastLoginAt: targetUser.last_login_at
+        ? new Date(targetUser.last_login_at).toISOString()
+        : null,
+      history,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
 
 export const updateUserRoleByAdmin = async (
   req: Request,

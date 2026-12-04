@@ -6,6 +6,7 @@ import {
   getAdminChannelsStatus,
   getAdminHelperQueue,
   getAdminUsers,
+  getAdminUserLoginHistory,
   updateHelperVerificationByAdmin,
   updateUserRoleByAdmin,
 } from '../controllers/admin.controller';
@@ -33,6 +34,7 @@ router.patch(
 
 // Strictly ADMIN endpoints
 router.get('/users', requireRole(['ADMIN']), getAdminUsers);
+router.get('/users/:id/login-history', requireRole(['ADMIN']), getAdminUserLoginHistory);
 router.patch('/users/:id/role', requireRole(['ADMIN']), adminModerationLimiter, updateUserRoleByAdmin);
 router.get('/channels-status', requireRole(['ADMIN']), getAdminChannelsStatus);
 

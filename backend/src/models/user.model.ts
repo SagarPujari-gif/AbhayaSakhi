@@ -25,6 +25,9 @@ export interface UserRow {
   terms_accepted_at: Date | null;
   token_version: number;
   password_updated_at: Date | null;
+  login_count?: number;
+  first_login_at?: Date | null;
+  last_login_at?: Date | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -44,6 +47,9 @@ export interface SafeUser {
   isVerified: boolean;
   emailVerifiedAt: string | null;
   termsAcceptedAt: string | null;
+  loginCount: number;
+  firstLoginAt: string | null;
+  lastLoginAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -63,6 +69,9 @@ export const toSafeUser = (row: UserRow): SafeUser => ({
   isVerified: Boolean(row.is_verified),
   emailVerifiedAt: row.email_verified_at ? new Date(row.email_verified_at).toISOString() : null,
   termsAcceptedAt: row.terms_accepted_at ? new Date(row.terms_accepted_at).toISOString() : null,
+  loginCount: Number(row.login_count ?? 0),
+  firstLoginAt: row.first_login_at ? new Date(row.first_login_at).toISOString() : null,
+  lastLoginAt: row.last_login_at ? new Date(row.last_login_at).toISOString() : null,
   createdAt: new Date(row.created_at).toISOString(),
   updatedAt: new Date(row.updated_at).toISOString(),
 });
@@ -331,4 +340,81 @@ export const getAllUsers = async (options?: {
     users: dataResult.rows,
     total,
   };
+};
+
+export interface UserLoginHistoryItem {
+  id: string;
+  userId: string;
+  loggedInAt: string;
+  authMethod: string;
+  sessionId: string | null;
+}
+
+export const recordSuccessfulLogin = async (
+  userId: string,
+  authMethod = 'PASSWORD',
+  sessionId?: string | null
+): Promise<void> => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `UPDATE users
+       SET login_count = COALESCE(login_count, 0) + 1,
+           first_login_at = COALESCE(first_login_at, NOW()),
+           last_login_at = NOW()
+       WHERE id = $1`,
+      [userId]
+    );
+    await client.query(
+      `INSERT INTO user_login_history (user_id, logged_in_at, auth_method, session_id)
+       VALUES ($1, NOW(), $2, $3)`,
+      [userId, authMethod.slice(0, 32), sessionId ? sessionId.slice(0, 64) : null]
+    );
+    await client.query('COMMIT');
+  } catch (err: any) {
+    await client.query('ROLLBACK').catch(() => {});
+    // Gracefully ignore missing column/table if migration 018 is not yet applied
+    if (err?.code === '42703' || err?.code === '42P01') {
+      return;
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+export const getUserLoginHistory = async (
+  userId: string,
+  limit = 50
+): Promise<UserLoginHistoryItem[]> => {
+  const safeLimit = Math.min(Math.max(Math.round(limit) || 50, 1), 200);
+  try {
+    const res = await pool.query<{
+      id: string;
+      user_id: string;
+      logged_in_at: Date;
+      auth_method: string;
+      session_id: string | null;
+    }>(
+      `SELECT id, user_id, logged_in_at, auth_method, session_id
+       FROM user_login_history
+       WHERE user_id = $1
+       ORDER BY logged_in_at DESC
+       LIMIT $2`,
+      [userId, safeLimit]
+    );
+    return res.rows.map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      loggedInAt: new Date(r.logged_in_at).toISOString(),
+      authMethod: r.auth_method,
+      sessionId: r.session_id,
+    }));
+  } catch (err: any) {
+    if (err?.code === '42P01') {
+      return [];
+    }
+    throw err;
+  }
 };
