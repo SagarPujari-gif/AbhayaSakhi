@@ -8,10 +8,27 @@ export const NEARBY_HELPER_MAX_RADIUS_METERS = 1000;
 export const NEARBY_HELP_REQUEST_TTL_MINUTES = 30;
 export const NEARBY_HELPER_STANDBY_MAX_AGE_HOURS = 4;
 
-export type HelperVerificationStatus = 'PENDING' | 'VERIFIED' | 'SUSPENDED';
+export type HelperVerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type HelperAvailabilityStatus = 'OFFLINE' | 'AVAILABLE' | 'BUSY';
 export type NearbyHelpRequestStatus = 'SEARCHING' | 'ACCEPTED' | 'CANCELLED' | 'RESOLVED' | 'EXPIRED';
 export type NearbyHelpOfferStatus = 'NOTIFIED' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED' | 'REVOKED';
+export type HelperPushDeliveryStatus =
+  | 'NOT_ATTEMPTED'
+  | 'QUEUED'
+  | 'ACCEPTED_BY_PUSH_SERVICE'
+  | 'FAILED'
+  | 'EXPIRED'
+  | 'UNCONFIGURED'
+  | 'NO_SUBSCRIPTION';
+
+export const normalizeHelperVerificationStatus = (
+  raw: string | null | undefined
+): HelperVerificationStatus => {
+  const upper = String(raw || '').trim().toUpperCase();
+  if (upper === 'APPROVED' || upper === 'VERIFIED') return 'APPROVED';
+  if (upper === 'REJECTED' || upper === 'SUSPENDED') return 'REJECTED';
+  return 'PENDING';
+};
 
 export interface NearbyHelperProfileDTO {
   userId: string;
@@ -19,9 +36,31 @@ export interface NearbyHelperProfileDTO {
   verificationStatus: HelperVerificationStatus;
   availabilityStatus: HelperAvailabilityStatus;
   hasStandbyLocation: boolean;
+  standbyFresh: boolean;
   locationUpdatedAt: string | null;
   consentAcceptedAt: string | null;
+  verifiedByName: string | null;
+  verifiedAt: string | null;
+  reviewNote: string | null;
   schemaReady: boolean;
+}
+
+export interface AdminHelperApplicationDTO {
+  userId: string;
+  fullName: string;
+  email: string;
+  accountVerified: boolean;
+  optedIn: boolean;
+  verificationStatus: HelperVerificationStatus;
+  availabilityStatus: HelperAvailabilityStatus;
+  hasStandbyLocation: boolean;
+  standbyFresh: boolean;
+  locationUpdatedAt: string | null;
+  consentAcceptedAt: string | null;
+  verifiedByName: string | null;
+  verifiedAt: string | null;
+  reviewNote: string | null;
+  createdAt: string;
 }
 
 export interface NearbyHelpRequestOwnerViewDTO {
@@ -30,6 +69,10 @@ export interface NearbyHelpRequestOwnerViewDTO {
   status: NearbyHelpRequestStatus;
   radiusMeters: number;
   helperNotifiedCount: number;
+  declinedCount: number;
+  pushAcceptedCount: number;
+  pushUnavailableCount: number;
+  pushFailedCount: number;
   shareOwnerName: boolean;
   shareOwnerPhone: boolean;
   sharePreciseLocationAfterAccept: boolean;
@@ -101,6 +144,61 @@ const firstNameOnly = (fullName: string): string => {
   return first.slice(0, 40);
 };
 
+const isStandbyTimestampFresh = (updatedAt: Date | string | null | undefined): boolean => {
+  if (!updatedAt) return false;
+  const ageMs = Date.now() - new Date(updatedAt).getTime();
+  return ageMs >= 0 && ageMs <= NEARBY_HELPER_STANDBY_MAX_AGE_HOURS * 60 * 60 * 1000;
+};
+
+const isUsableGpsCoordinate = (
+  lat: number | null | undefined,
+  lng: number | null | undefined,
+  accuracyMeters?: number | null
+): boolean => {
+  if (typeof lat !== 'number' || typeof lng !== 'number') return false;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
+  if (lat === 0 && lng === 0) return false;
+  if (typeof accuracyMeters === 'number' && (!Number.isFinite(accuracyMeters) || accuracyMeters > 5000)) {
+    return false;
+  }
+  return true;
+};
+
+const safeRecordHelperProfileAudit = async (params: {
+  targetUserId: string;
+  actorUserId: string | null;
+  action: string;
+  previousVerificationStatus: string | null;
+  nextVerificationStatus: string | null;
+  previousAvailabilityStatus: string | null;
+  nextAvailabilityStatus: string | null;
+  note?: string | null;
+}): Promise<void> => {
+  try {
+    await pool.query(
+      `INSERT INTO nearby_helper_profile_audits (
+         target_user_id, actor_user_id, action,
+         previous_verification_status, next_verification_status,
+         previous_availability_status, next_availability_status, note
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        params.targetUserId,
+        params.actorUserId,
+        params.action,
+        params.previousVerificationStatus,
+        params.nextVerificationStatus,
+        params.previousAvailabilityStatus,
+        params.nextAvailabilityStatus,
+        params.note ?? null,
+      ]
+    );
+  } catch {
+    // Graceful no-op if profile audit table was not yet migrated on older local DBs
+  }
+};
+
 export const getNearbyHelperProfile = async (
   userId: string
 ): Promise<NearbyHelperProfileDTO> => {
@@ -112,30 +210,57 @@ export const getNearbyHelperProfile = async (
       verificationStatus: 'PENDING',
       availabilityStatus: 'OFFLINE',
       hasStandbyLocation: false,
+      standbyFresh: false,
       locationUpdatedAt: null,
       consentAcceptedAt: null,
+      verifiedByName: null,
+      verifiedAt: null,
+      reviewNote: null,
       schemaReady: false,
     };
   }
 
-  const res = await pool.query<{
-    opted_in: boolean;
-    verification_status: HelperVerificationStatus;
-    availability_status: HelperAvailabilityStatus;
-    last_lat: number | null;
-    last_lng: number | null;
-    location_updated_at: Date | null;
-    consent_accepted_at: Date | null;
-  }>(
-    `SELECT opted_in, verification_status, availability_status, last_lat, last_lng,
-            location_updated_at, consent_accepted_at
-     FROM nearby_helper_profiles
-     WHERE user_id = $1
-     LIMIT 1`,
-    [userId]
-  );
+  let row:
+    | {
+        opted_in: boolean;
+        verification_status: string;
+        availability_status: HelperAvailabilityStatus;
+        last_lat: number | null;
+        last_lng: number | null;
+        location_updated_at: Date | null;
+        consent_accepted_at: Date | null;
+        verified_at: Date | null;
+        verified_by_name?: string | null;
+        review_note?: string | null;
+      }
+    | undefined;
 
-  const row = res.rows[0];
+  try {
+    const res = await pool.query(
+      `SELECT nhp.opted_in, nhp.verification_status, nhp.availability_status, nhp.last_lat, nhp.last_lng,
+              nhp.location_updated_at, nhp.consent_accepted_at, nhp.verified_at,
+              nhp.review_note, verifier.full_name AS verified_by_name
+       FROM nearby_helper_profiles nhp
+       LEFT JOIN users verifier ON verifier.id = nhp.verified_by
+       WHERE nhp.user_id = $1
+       LIMIT 1`,
+      [userId]
+    );
+    row = res.rows[0];
+  } catch {
+    const fallbackRes = await pool.query(
+      `SELECT nhp.opted_in, nhp.verification_status, nhp.availability_status, nhp.last_lat, nhp.last_lng,
+              nhp.location_updated_at, nhp.consent_accepted_at, nhp.verified_at,
+              verifier.full_name AS verified_by_name
+       FROM nearby_helper_profiles nhp
+       LEFT JOIN users verifier ON verifier.id = nhp.verified_by
+       WHERE nhp.user_id = $1
+       LIMIT 1`,
+      [userId]
+    );
+    row = fallbackRes.rows[0];
+  }
+
   if (!row) {
     return {
       userId,
@@ -143,24 +268,34 @@ export const getNearbyHelperProfile = async (
       verificationStatus: 'PENDING',
       availabilityStatus: 'OFFLINE',
       hasStandbyLocation: false,
+      standbyFresh: false,
       locationUpdatedAt: null,
       consentAcceptedAt: null,
+      verifiedByName: null,
+      verifiedAt: null,
+      reviewNote: null,
       schemaReady: true,
     };
   }
 
+  const hasStandbyLocation = row.last_lat !== null && row.last_lng !== null;
+
   return {
     userId,
     optedIn: Boolean(row.opted_in),
-    verificationStatus: row.verification_status,
+    verificationStatus: normalizeHelperVerificationStatus(row.verification_status),
     availabilityStatus: row.availability_status,
-    hasStandbyLocation: row.last_lat !== null && row.last_lng !== null,
+    hasStandbyLocation,
+    standbyFresh: hasStandbyLocation && isStandbyTimestampFresh(row.location_updated_at),
     locationUpdatedAt: row.location_updated_at
       ? new Date(row.location_updated_at).toISOString()
       : null,
     consentAcceptedAt: row.consent_accepted_at
       ? new Date(row.consent_accepted_at).toISOString()
       : null,
+    verifiedByName: row.verified_by_name ?? null,
+    verifiedAt: row.verified_at ? new Date(row.verified_at).toISOString() : null,
+    reviewNote: row.review_note ?? null,
     schemaReady: true,
   };
 };
@@ -185,7 +320,7 @@ export const upsertNearbyHelperProfile = async (
     return {
       success: false,
       statusCode: 503,
-      error: 'Database Migration 017 is pending before Nearby Verified Helper profiles can be saved.',
+      error: 'Nearby Verified Helper service is not yet active on the database.',
     };
   }
 
@@ -210,25 +345,71 @@ export const upsertNearbyHelperProfile = async (
   }
 
   const userRole = userRes.rows[0].role;
-  const existing = await pool.query<{ verification_status: HelperVerificationStatus }>(
-    `SELECT verification_status FROM nearby_helper_profiles WHERE user_id = $1 LIMIT 1`,
+  const existing = await pool.query<{
+    verification_status: string;
+    availability_status: HelperAvailabilityStatus;
+    last_lat: number | null;
+    last_lng: number | null;
+    location_updated_at: Date | null;
+  }>(
+    `SELECT verification_status, availability_status, last_lat, last_lng, location_updated_at
+     FROM nearby_helper_profiles
+     WHERE user_id = $1
+     LIMIT 1`,
     [userId]
   );
 
-  // Regular USER accounts require explicit Moderator/Admin verification ('PENDING' by default).
-  const initialVerification: HelperVerificationStatus =
-    existing.rows[0]?.verification_status ??
-    (userRole === 'ADMIN' || userRole === 'MODERATOR' ? 'VERIFIED' : 'PENDING');
+  const prevRow = existing.rows[0];
+  // Normal USER accounts start PENDING until explicitly approved by Moderator/Admin.
+  const currentVerification: HelperVerificationStatus = prevRow
+    ? normalizeHelperVerificationStatus(prevRow.verification_status)
+    : userRole === 'ADMIN' || userRole === 'MODERATOR'
+      ? 'APPROVED'
+      : 'PENDING';
 
-  const hasCoords =
-    typeof params.lat === 'number' &&
-    typeof params.lng === 'number' &&
-    Number.isFinite(params.lat) &&
-    Number.isFinite(params.lng);
+  const coordsProvided =
+    params.lat !== undefined && params.lat !== null && params.lng !== undefined && params.lng !== null;
+  if (coordsProvided && !isUsableGpsCoordinate(params.lat, params.lng, params.accuracyMeters)) {
+    return {
+      success: false,
+      statusCode: 400,
+      error: 'Please provide an accurate GPS standby location (accuracy <= 5 km required).',
+    };
+  }
+
+  const hasValidIncomingCoords =
+    coordsProvided && isUsableGpsCoordinate(params.lat, params.lng, params.accuracyMeters);
 
   const effectiveAvailability: HelperAvailabilityStatus = params.optedIn
     ? params.availabilityStatus
     : 'OFFLINE';
+
+  if (params.optedIn && effectiveAvailability === 'AVAILABLE') {
+    if (currentVerification !== 'APPROVED') {
+      return {
+        success: false,
+        statusCode: 403,
+        error: 'Moderator or administrator approval is required before switching to AVAILABLE.',
+      };
+    }
+
+    const hasExistingFreshGps =
+      !params.clearLocation &&
+      prevRow?.last_lat !== null &&
+      prevRow?.last_lat !== undefined &&
+      prevRow?.last_lng !== null &&
+      prevRow?.last_lng !== undefined &&
+      isStandbyTimestampFresh(prevRow?.location_updated_at);
+
+    if (!hasValidIncomingCoords && !hasExistingFreshGps) {
+      return {
+        success: false,
+        statusCode: 400,
+        error:
+          'A recent GPS standby check-in (within 4 hours) is required before setting status to AVAILABLE.',
+      };
+    }
+  }
 
   await pool.query(
     `INSERT INTO nearby_helper_profiles (
@@ -260,21 +441,39 @@ export const upsertNearbyHelperProfile = async (
          WHEN $5::double precision IS NOT NULL THEN NOW()
          ELSE nearby_helper_profiles.location_updated_at
        END,
-       consent_accepted_at = COALESCE(nearby_helper_profiles.consent_accepted_at, EXCLUDED.consent_accepted_at),
+       consent_accepted_at = CASE
+         WHEN EXCLUDED.opted_in = FALSE THEN NULL
+         ELSE COALESCE(nearby_helper_profiles.consent_accepted_at, EXCLUDED.consent_accepted_at)
+       END,
        updated_at = NOW()`,
     [
       userId,
       params.optedIn,
-      initialVerification,
+      currentVerification,
       effectiveAvailability,
-      hasCoords ? params.lat : null,
-      hasCoords ? params.lng : null,
-      hasCoords ? (params.accuracyMeters ?? null) : null,
-      hasCoords ? new Date() : null,
+      hasValidIncomingCoords ? params.lat : null,
+      hasValidIncomingCoords ? params.lng : null,
+      hasValidIncomingCoords ? (params.accuracyMeters ?? null) : null,
+      hasValidIncomingCoords ? new Date() : null,
       params.optedIn ? new Date() : null,
       Boolean(params.clearLocation || !params.optedIn),
     ]
   );
+
+  await safeRecordHelperProfileAudit({
+    targetUserId: userId,
+    actorUserId: userId,
+    action: !params.optedIn
+      ? 'HELPER_OPTED_OUT'
+      : hasValidIncomingCoords
+        ? 'HELPER_STANDBY_GPS_UPDATED'
+        : 'HELPER_PROFILE_UPDATED',
+    previousVerificationStatus: prevRow?.verification_status ?? null,
+    nextVerificationStatus: currentVerification,
+    previousAvailabilityStatus: prevRow?.availability_status ?? null,
+    nextAvailabilityStatus: effectiveAvailability,
+    note: !params.optedIn ? 'Helper opted out and cleared standby location' : null,
+  });
 
   const profile = await getNearbyHelperProfile(userId);
   return { success: true, profile };
@@ -283,28 +482,154 @@ export const upsertNearbyHelperProfile = async (
 export const setHelperVerificationByAdmin = async (
   adminUserId: string,
   targetUserId: string,
-  verificationStatus: HelperVerificationStatus
+  verificationStatus: string,
+  reviewNote?: string | null
 ): Promise<NearbyHelperProfileDTO | null> => {
   const caps = await getEmergencySchemaCapabilities();
   if (!caps.hasNearbyHelpTables) {
     return null;
   }
 
-  await pool.query(
-    `INSERT INTO nearby_helper_profiles (
-       user_id, opted_in, verification_status, verified_by, verified_at, availability_status
-     )
-     VALUES ($1, FALSE, $2, $3, CASE WHEN $2 = 'VERIFIED' THEN NOW() ELSE NULL END, 'OFFLINE')
-     ON CONFLICT (user_id) DO UPDATE SET
-       verification_status = EXCLUDED.verification_status,
-       verified_by = $3,
-       verified_at = CASE WHEN $2 = 'VERIFIED' THEN NOW() ELSE nearby_helper_profiles.verified_at END,
-       availability_status = CASE WHEN $2 = 'SUSPENDED' THEN 'OFFLINE' ELSE nearby_helper_profiles.availability_status END,
-       updated_at = NOW()`,
-    [targetUserId, verificationStatus, adminUserId]
+  const normalizedStatus = normalizeHelperVerificationStatus(verificationStatus);
+  const existing = await pool.query<{
+    verification_status: string;
+    availability_status: string;
+  }>(
+    `SELECT verification_status, availability_status FROM nearby_helper_profiles WHERE user_id = $1 LIMIT 1`,
+    [targetUserId]
   );
+  const prevRow = existing.rows[0];
+  const cleanNote = reviewNote ? reviewNote.trim().slice(0, 300) : null;
+
+  try {
+    await pool.query(
+      `INSERT INTO nearby_helper_profiles (
+         user_id, opted_in, verification_status, verified_by, verified_at, review_note, availability_status
+       )
+       VALUES ($1, FALSE, $2, $3, NOW(), $4, 'OFFLINE')
+       ON CONFLICT (user_id) DO UPDATE SET
+         verification_status = EXCLUDED.verification_status,
+         verified_by = $3,
+         verified_at = NOW(),
+         review_note = COALESCE($4, nearby_helper_profiles.review_note),
+         availability_status = CASE WHEN $2 <> 'APPROVED' THEN 'OFFLINE' ELSE nearby_helper_profiles.availability_status END,
+         updated_at = NOW()`,
+      [targetUserId, normalizedStatus, adminUserId, cleanNote]
+    );
+  } catch {
+    const legacyFallback = normalizedStatus === 'APPROVED' ? 'APPROVED' : normalizedStatus;
+    await pool.query(
+      `INSERT INTO nearby_helper_profiles (
+         user_id, opted_in, verification_status, verified_by, verified_at, availability_status
+       )
+       VALUES ($1, FALSE, $2, $3, NOW(), 'OFFLINE')
+       ON CONFLICT (user_id) DO UPDATE SET
+         verification_status = EXCLUDED.verification_status,
+         verified_by = $3,
+         verified_at = NOW(),
+         availability_status = CASE WHEN $2 <> 'APPROVED' THEN 'OFFLINE' ELSE nearby_helper_profiles.availability_status END,
+         updated_at = NOW()`,
+      [targetUserId, legacyFallback, adminUserId]
+    );
+  }
+
+  await safeRecordHelperProfileAudit({
+    targetUserId,
+    actorUserId: adminUserId,
+    action: `ADMIN_SET_${normalizedStatus}`,
+    previousVerificationStatus: prevRow?.verification_status ?? null,
+    nextVerificationStatus: normalizedStatus,
+    previousAvailabilityStatus: prevRow?.availability_status ?? null,
+    nextAvailabilityStatus:
+      normalizedStatus !== 'APPROVED' ? 'OFFLINE' : (prevRow?.availability_status ?? 'OFFLINE'),
+    note: cleanNote,
+  });
 
   return getNearbyHelperProfile(targetUserId);
+};
+
+export const listAdminHelperApplications = async (params?: {
+  status?: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED';
+  limit?: number;
+  offset?: number;
+}): Promise<{ schemaReady: boolean; applications: AdminHelperApplicationDTO[] }> => {
+  const caps = await getEmergencySchemaCapabilities();
+  if (!caps.hasNearbyHelpTables) {
+    return { schemaReady: false, applications: [] };
+  }
+
+  const statusFilter = params?.status ?? 'ALL';
+  const limit = Math.min(Math.max(params?.limit ?? 50, 1), 100);
+  const offset = Math.max(params?.offset ?? 0, 0);
+
+  const whereClause =
+    statusFilter === 'ALL'
+      ? ''
+      : statusFilter === 'APPROVED'
+        ? `WHERE nhp.verification_status IN ('APPROVED', 'VERIFIED')`
+        : statusFilter === 'REJECTED'
+          ? `WHERE nhp.verification_status IN ('REJECTED', 'SUSPENDED')`
+          : `WHERE nhp.verification_status = 'PENDING'`;
+
+  const res = await pool.query<{
+    user_id: string;
+    full_name: string;
+    email: string;
+    is_verified: boolean;
+    opted_in: boolean;
+    verification_status: string;
+    availability_status: HelperAvailabilityStatus;
+    last_lat: number | null;
+    last_lng: number | null;
+    location_updated_at: Date | null;
+    consent_accepted_at: Date | null;
+    verified_at: Date | null;
+    verified_by_name: string | null;
+    review_note: string | null;
+    created_at: Date;
+  }>(
+    `SELECT nhp.user_id, u.full_name, u.email, u.is_verified,
+            nhp.opted_in, nhp.verification_status, nhp.availability_status,
+            nhp.last_lat, nhp.last_lng, nhp.location_updated_at, nhp.consent_accepted_at,
+            nhp.verified_at, verifier.full_name AS verified_by_name, nhp.review_note, nhp.created_at
+     FROM nearby_helper_profiles nhp
+     JOIN users u ON u.id = nhp.user_id
+     LEFT JOIN users verifier ON verifier.id = nhp.verified_by
+     ${whereClause}
+     ORDER BY
+       CASE WHEN nhp.verification_status = 'PENDING' AND nhp.opted_in = TRUE THEN 0 ELSE 1 END ASC,
+       nhp.updated_at DESC
+     LIMIT $1 OFFSET $2`,
+    [limit, offset]
+  );
+
+  return {
+    schemaReady: true,
+    applications: res.rows.map((r) => {
+      const hasStandbyLocation = r.last_lat !== null && r.last_lng !== null;
+      return {
+        userId: r.user_id,
+        fullName: r.full_name,
+        email: r.email,
+        accountVerified: Boolean(r.is_verified),
+        optedIn: Boolean(r.opted_in),
+        verificationStatus: normalizeHelperVerificationStatus(r.verification_status),
+        availabilityStatus: r.availability_status,
+        hasStandbyLocation,
+        standbyFresh: hasStandbyLocation && isStandbyTimestampFresh(r.location_updated_at),
+        locationUpdatedAt: r.location_updated_at
+          ? new Date(r.location_updated_at).toISOString()
+          : null,
+        consentAcceptedAt: r.consent_accepted_at
+          ? new Date(r.consent_accepted_at).toISOString()
+          : null,
+        verifiedByName: r.verified_by_name ?? null,
+        verifiedAt: r.verified_at ? new Date(r.verified_at).toISOString() : null,
+        reviewNote: r.review_note ?? null,
+        createdAt: new Date(r.created_at).toISOString(),
+      };
+    }),
+  };
 };
 
 export interface MatchedHelperNotificationTarget {
@@ -348,6 +673,14 @@ export const createNearbyHelpRequestForEvent = async (
     };
   }
 
+  if (!isUsableGpsCoordinate(params.lat, params.lng, params.accuracyMeters)) {
+    return {
+      success: false,
+      statusCode: 400,
+      error: 'A valid current GPS fix (accuracy <= 5 km) is required to match nearby helpers within 1 km.',
+    };
+  }
+
   const client = await dbPool.connect();
   try {
     await client.query('BEGIN');
@@ -358,7 +691,7 @@ export const createNearbyHelpRequestForEvent = async (
         success: false,
         statusCode: 503,
         error:
-          'Database Migration 017 is pending before Nearby Verified Helpers can be activated. Your trusted contacts can still receive your SOS.',
+          'Nearby Verified Helper assistance is temporarily unavailable on the server. Your trusted contacts can still receive your SOS.',
       };
     }
 
@@ -410,7 +743,7 @@ export const createNearbyHelpRequestForEvent = async (
        WHERE nhp.user_id <> $1
          AND u.is_verified = TRUE
          AND nhp.opted_in = TRUE
-         AND nhp.verification_status = 'VERIFIED'
+         AND nhp.verification_status IN ('APPROVED', 'VERIFIED')
          AND nhp.availability_status = 'AVAILABLE'
          AND nhp.last_lat IS NOT NULL
          AND nhp.last_lng IS NOT NULL
@@ -530,6 +863,10 @@ export const createNearbyHelpRequestForEvent = async (
         status: reqRow.status,
         radiusMeters: reqRow.radius_meters,
         helperNotifiedCount: reqRow.helper_notified_count,
+        declinedCount: 0,
+        pushAcceptedCount: 0,
+        pushUnavailableCount: 0,
+        pushFailedCount: 0,
         shareOwnerName: reqRow.share_owner_name,
         shareOwnerPhone: reqRow.share_owner_phone,
         sharePreciseLocationAfterAccept: reqRow.share_precise_location_after_accept,
@@ -609,12 +946,42 @@ export const getOwnerNearbyHelpRequestByEvent = async (
     [row.id]
   );
 
+  const offerStats = await pool.query<{
+    declined_count: string;
+    push_accepted_count: string;
+    push_unavailable_count: string;
+    push_failed_count: string;
+  }>(
+    `SELECT
+       COUNT(*) FILTER (WHERE status = 'DECLINED')::text AS declined_count,
+       COUNT(*) FILTER (WHERE push_delivery_status = 'ACCEPTED_BY_PUSH_SERVICE')::text AS push_accepted_count,
+       COUNT(*) FILTER (WHERE push_delivery_status IN ('UNCONFIGURED', 'NO_SUBSCRIPTION', 'EXPIRED'))::text AS push_unavailable_count,
+       COUNT(*) FILTER (WHERE push_delivery_status = 'FAILED')::text AS push_failed_count
+     FROM nearby_help_offers
+     WHERE request_id = $1`,
+    [row.id]
+  ).catch(() => ({
+    rows: [
+      {
+        declined_count: '0',
+        push_accepted_count: '0',
+        push_unavailable_count: '0',
+        push_failed_count: '0',
+      },
+    ],
+  }));
+  const stats = offerStats.rows[0];
+
   return {
     id: row.id,
     eventId: row.event_id,
     status: row.status,
     radiusMeters: row.radius_meters,
     helperNotifiedCount: row.helper_notified_count,
+    declinedCount: Number(stats?.declined_count ?? 0),
+    pushAcceptedCount: Number(stats?.push_accepted_count ?? 0),
+    pushUnavailableCount: Number(stats?.push_unavailable_count ?? 0),
+    pushFailedCount: Number(stats?.push_failed_count ?? 0),
     shareOwnerName: Boolean(row.share_owner_name),
     shareOwnerPhone: Boolean(row.share_owner_phone),
     sharePreciseLocationAfterAccept: Boolean(row.share_precise_location_after_accept),
@@ -660,7 +1027,11 @@ export const listNearbyHelpOffersForHelper = async (
     [helperUserId]
   );
   const profile = profileRes.rows[0];
-  if (!profile || !profile.opted_in || profile.verification_status !== 'VERIFIED') {
+  if (
+    !profile ||
+    !profile.opted_in ||
+    normalizeHelperVerificationStatus(profile.verification_status) !== 'APPROVED'
+  ) {
     return [];
   }
 
@@ -850,12 +1221,16 @@ export const respondToNearbyHelpOffer = async (
       [helperUserId]
     );
     const helper = helperRes.rows[0];
-    if (!helper || !helper.opted_in || helper.verification_status !== 'VERIFIED') {
+    if (
+      !helper ||
+      !helper.opted_in ||
+      normalizeHelperVerificationStatus(helper.verification_status) !== 'APPROVED'
+    ) {
       await client.query('ROLLBACK');
       return {
         success: false,
         statusCode: 403,
-        error: 'Only opted-in, verified nearby helpers may respond to assistance requests.',
+        error: 'Only opted-in, approved nearby helpers may respond to assistance requests.',
       };
     }
 
@@ -910,6 +1285,14 @@ export const respondToNearbyHelpOffer = async (
     }
 
     if (decision === 'DECLINE') {
+      if (offer.offer_status !== 'NOTIFIED') {
+        await client.query('ROLLBACK');
+        return {
+          success: false,
+          statusCode: 409,
+          error: 'This offer has already been responded to.',
+        };
+      }
       await client.query(
         `UPDATE nearby_help_offers
          SET status = 'DECLINED',
@@ -1161,13 +1544,37 @@ export const cancelNearbyHelpRequestByOwner = async (
   }
 };
 
+export const updateHelperOfferPushStatus = async (
+  offerId: string,
+  status: HelperPushDeliveryStatus,
+  lastError?: string | null
+): Promise<void> => {
+  try {
+    await pool.query(
+      `UPDATE nearby_help_offers
+       SET push_delivery_status = $1,
+           push_last_error = $2,
+           updated_at = NOW()
+       WHERE id = $3`,
+      [status, lastError ? lastError.slice(0, 300) : null, offerId]
+    );
+  } catch {
+    // Graceful no-op if offer push columns are not present yet
+  }
+};
+
 export const expireStaleNearbyHelpRequests = async (): Promise<number> => {
   const caps = await getEmergencySchemaCapabilities();
   if (!caps.hasNearbyHelpTables) return 0;
 
   const expired = await pool.query<{ id: string }>(
     `UPDATE nearby_help_requests nhr
-     SET status = 'EXPIRED', updated_at = NOW()
+     SET status = CASE
+           WHEN ee.status = 'RESOLVED' THEN 'RESOLVED'
+           WHEN ee.status = 'CANCELLED' THEN 'CANCELLED'
+           ELSE 'EXPIRED'
+         END,
+         updated_at = NOW()
      FROM emergency_events ee
      WHERE ee.id = nhr.event_id
        AND nhr.status IN ('SEARCHING', 'ACCEPTED')

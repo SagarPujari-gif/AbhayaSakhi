@@ -25,6 +25,7 @@ import {
   verifyPhoneOtpChallenge,
 } from '../models/phoneVerification.model';
 import {
+  getPublicSmsProviderStatus,
   getSmsProviderStatus,
   maskPhoneNumber,
   sendVerificationSmsOtp,
@@ -317,7 +318,7 @@ export const getTrustedContacts = async (
     res.status(200).json({
       status: 'ok',
       contacts,
-      smsProviderStatus: getSmsProviderStatus('OTP'),
+      smsProviderStatus: getPublicSmsProviderStatus('OTP'),
     });
   } catch (err) {
     next(err);
@@ -1084,13 +1085,12 @@ export const postSendContactPhoneOtp = async (
       }
     }
 
-    const smsStatus = getSmsProviderStatus('OTP');
+    const smsStatus = getPublicSmsProviderStatus('OTP');
     if (!smsStatus.configured) {
       res.status(503).json({
         status: 'error',
         code: 'SMS_PROVIDER_UNCONFIGURED',
         error: smsStatus.reason,
-        missingFields: smsStatus.missingFields,
         ...(phoneUpdated ? { contact } : {}),
       });
       return;

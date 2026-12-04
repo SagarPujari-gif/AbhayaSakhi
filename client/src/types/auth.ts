@@ -1,9 +1,58 @@
 export type UserRole = 'USER' | 'MODERATOR' | 'ADMIN';
 
+export type HelperVerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
 export interface AdminUserNearbyHelperSummary {
   optedIn: boolean;
-  verificationStatus: 'PENDING' | 'VERIFIED' | 'SUSPENDED';
+  verificationStatus: HelperVerificationStatus;
   availabilityStatus: 'OFFLINE' | 'AVAILABLE' | 'BUSY';
+}
+
+export interface AdminHelperApplication {
+  userId: string;
+  fullName: string;
+  email: string;
+  accountVerified: boolean;
+  optedIn: boolean;
+  verificationStatus: HelperVerificationStatus;
+  availabilityStatus: 'OFFLINE' | 'AVAILABLE' | 'BUSY';
+  hasStandbyLocation: boolean;
+  standbyFresh: boolean;
+  locationUpdatedAt: string | null;
+  consentAcceptedAt: string | null;
+  verifiedByName: string | null;
+  verifiedAt: string | null;
+  reviewNote: string | null;
+  createdAt: string;
+}
+
+export interface AdminChannelsStatus {
+  sms: {
+    provider: 'none' | 'twilio' | 'msg91';
+    configuredForOtp: boolean;
+    configuredForSos: boolean;
+    missingFields: string[];
+    webhookSecretConfigured: boolean;
+    dltRequirements: string;
+    reason: string;
+  };
+  webPush: {
+    vapidKeysConfigured: boolean;
+    schemaReady: boolean;
+    activeReady: boolean;
+    subject: string;
+    missingFields: string[];
+    reason: string;
+  };
+  nearbyHelpers: {
+    schemaReady: boolean;
+    missingFields: string[];
+  };
+  whatsapp: {
+    configured: boolean;
+    provider: string;
+    reason: string;
+  };
 }
 
 export interface User {
@@ -291,11 +340,15 @@ export interface IneligibleContact {
 export interface NearbyHelperProfile {
   userId: string;
   optedIn: boolean;
-  verificationStatus: 'PENDING' | 'VERIFIED' | 'SUSPENDED';
+  verificationStatus: HelperVerificationStatus;
   availabilityStatus: 'OFFLINE' | 'AVAILABLE' | 'BUSY';
   hasStandbyLocation: boolean;
+  standbyFresh?: boolean;
   locationUpdatedAt: string | null;
   consentAcceptedAt: string | null;
+  verifiedByName?: string | null;
+  verifiedAt?: string | null;
+  reviewNote?: string | null;
   schemaReady: boolean;
 }
 
@@ -313,6 +366,10 @@ export interface NearbyHelpRequestOwnerView {
   status: 'SEARCHING' | 'ACCEPTED' | 'CANCELLED' | 'RESOLVED' | 'EXPIRED';
   radiusMeters: number;
   helperNotifiedCount: number;
+  declinedCount?: number;
+  pushAcceptedCount?: number;
+  pushUnavailableCount?: number;
+  pushFailedCount?: number;
   shareOwnerName: boolean;
   shareOwnerPhone: boolean;
   sharePreciseLocationAfterAccept: boolean;

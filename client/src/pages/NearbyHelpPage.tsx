@@ -22,10 +22,13 @@ import {
   updateNearbyHelperProfileApi,
 } from '../services/api';
 import type { NearbyHelperProfile, NearbyHelpOfferHelperView } from '../types/auth';
+import { useAuth } from '../context/AuthContext';
 import { useEmergencyAlerts } from '../context/EmergencyAlertContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { WorkspaceNav } from '../components/layout/WorkspaceNav';
 import { JourneyLiveMap } from '../components/safety/JourneyLiveMap';
+import { PushNotificationCard } from '../components/safety/PushNotificationCard';
+import { HelperVerificationQueueCard } from '../components/safety/HelperVerificationQueueCard';
 import {
   Button,
   Card,
@@ -41,6 +44,8 @@ import { formatIndianDateTime } from '../utils/formatters';
 
 export const NearbyHelpPage: React.FC = () => {
   useDocumentTitle('Nearby Verified Helpers (1 km)');
+  const { user } = useAuth();
+  const isReviewer = user?.role === 'ADMIN' || user?.role === 'MODERATOR';
 
   const [profile, setProfile] = useState<NearbyHelperProfile | null>(null);
   const [offers, setOffers] = useState<NearbyHelpOfferHelperView[]>([]);
@@ -250,8 +255,12 @@ export const NearbyHelpPage: React.FC = () => {
           {!profile.schemaReady && (
             <Notification
               tone="warning"
-              title="Database Migration 017 Pending"
-              message="Migration 017 is required in Neon before Nearby Verified Helper profiles and 1 km requests can be stored."
+              title="Nearby Verified Helper Service Unavailable"
+              message={
+                isReviewer
+                  ? 'Database Migration 017 is pending in Neon before Nearby Verified Helper profiles and 1 km requests can be stored.'
+                  : 'Nearby Verified Helper participation is currently unavailable on the server. Your trusted contacts and manual 112 calling remain active.'
+              }
             />
           )}
 
@@ -265,9 +274,9 @@ export const NearbyHelpPage: React.FC = () => {
               <div className="flex flex-wrap gap-2">
                 <StatusBadge
                   tone={
-                    profile.verificationStatus === 'VERIFIED'
+                    profile.verificationStatus === 'APPROVED'
                       ? 'success'
-                      : profile.verificationStatus === 'SUSPENDED'
+                      : profile.verificationStatus === 'REJECTED'
                         ? 'emergency'
                         : 'warning'
                   }
@@ -284,20 +293,34 @@ export const NearbyHelpPage: React.FC = () => {
               </div>
             </CardHeader>
 
-            {profile.verificationStatus !== 'VERIFIED' && (
+            {profile.verificationStatus !== 'APPROVED' && (
               <div className="p-3 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] flex items-start gap-2">
                 <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
                   <p className="font-semibold">
-                    {profile.verificationStatus === 'SUSPENDED'
-                      ? 'Helper participation suspended by an administrator.'
-                      : 'Pending Admin Verification'}
+                    {profile.verificationStatus === 'REJECTED'
+                      ? 'Helper application was rejected or suspended by an administrator/moderator.'
+                      : profile.optedIn
+                        ? 'Application Submitted — Pending Admin/Moderator Approval'
+                        : 'Verification Required Before Receiving Requests'}
                   </p>
                   <p className="mt-0.5">
-                    You may opt in below, and an AbhayaSakhi Administrator or Moderator must approve your verification status before you can receive any 1 km assistance requests.
+                    Submit voluntary participation below. An AbhayaSakhi Administrator or Moderator must approve your account before you can switch to AVAILABLE or receive redacted 1 km assistance requests.
                   </p>
+                  {profile.reviewNote && (
+                    <p className="mt-1 font-medium text-[#78350F]">
+                      Reviewer note: {profile.reviewNote}
+                    </p>
+                  )}
                 </div>
               </div>
+            )}
+
+            {profile.verifiedByName && profile.verifiedAt && (
+              <p className="text-[11px] text-[#475569]">
+                Verification decision (<strong>{profile.verificationStatus}</strong>) recorded by{' '}
+                <strong>{profile.verifiedByName}</strong> on {formatIndianDateTime(profile.verifiedAt)}.
+              </p>
             )}
 
             <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] text-xs cursor-pointer">
@@ -315,31 +338,55 @@ export const NearbyHelpPage: React.FC = () => {
             {gpsStatus && (
               <p className="text-xs text-[#116B68] font-medium">{gpsStatus}</p>
             )}
+            {profile.consentAcceptedAt && (
+              <p className="text-[11px] text-[#475569]">
+                Participation consent recorded: <strong>{formatIndianDateTime(profile.consentAcceptedAt)}</strong>
+              </p>
+            )}
             {profile.locationUpdatedAt && (
               <p className="text-xs text-[#697575]">
-                Last standby GPS check-in: <strong>{formatIndianDateTime(profile.locationUpdatedAt)}</strong> (valid 4 hours while AVAILABLE)
+                Last standby GPS check-in: <strong>{formatIndianDateTime(profile.locationUpdatedAt)}</strong>{' '}
+                ({profile.standbyFresh === false ? 'stale — refresh GPS before going AVAILABLE' : 'valid 4 hours while AVAILABLE'})
               </p>
             )}
 
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={!profile.schemaReady || isSaving}
-                isLoading={isSaving}
-                onClick={() => void handleSaveHelperPreferences(true, 'AVAILABLE', true)}
-              >
-                <LocateFixed className="w-4 h-4 mr-1.5" />
-                <span>Go Available &amp; Update Standby GPS</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!profile.schemaReady || isSaving || !profile.optedIn}
-                onClick={() => void handleSaveHelperPreferences(true, 'OFFLINE', false)}
-              >
-                <span>Go Offline (Pause Alerts)</span>
-              </Button>
+              {(!profile.optedIn || profile.verificationStatus !== 'APPROVED') && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={!profile.schemaReady || isSaving}
+                  isLoading={isSaving}
+                  onClick={() => void handleSaveHelperPreferences(true, 'OFFLINE', false)}
+                >
+                  <ShieldCheck className="w-4 h-4 mr-1.5" />
+                  <span>{profile.optedIn ? 'Update Participation Request' : 'Request Helper Participation'}</span>
+                </Button>
+              )}
+
+              {profile.verificationStatus === 'APPROVED' && (
+                <>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={!profile.schemaReady || isSaving}
+                    isLoading={isSaving}
+                    onClick={() => void handleSaveHelperPreferences(true, 'AVAILABLE', true)}
+                  >
+                    <LocateFixed className="w-4 h-4 mr-1.5" />
+                    <span>Go Available &amp; Update Standby GPS</span>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!profile.schemaReady || isSaving || !profile.optedIn || profile.availabilityStatus === 'OFFLINE'}
+                    onClick={() => void handleSaveHelperPreferences(true, 'OFFLINE', false)}
+                  >
+                    <span>Go Offline (Pause Alerts)</span>
+                  </Button>
+                </>
+              )}
+
               {profile.optedIn && (
                 <Button
                   variant="ghost"
@@ -352,6 +399,8 @@ export const NearbyHelpPage: React.FC = () => {
               )}
             </div>
           </Card>
+
+          <PushNotificationCard title="Helper Browser Push Alerts on This Device" />
 
           {/* ACTIVE INCOMING / ACCEPTED NEARBY REQUESTS */}
           <Card padding="lg" className="space-y-4">
@@ -370,9 +419,9 @@ export const NearbyHelpPage: React.FC = () => {
                 icon={<ShieldCheck className="w-6 h-6 text-[#697575]" />}
                 title="No active nearby requests for your account"
                 description={
-                  profile.verificationStatus === 'VERIFIED'
+                  profile.verificationStatus === 'APPROVED'
                     ? 'When a verified user within 1 km requests assistance while you are AVAILABLE, the redacted alert appears here immediately.'
-                    : 'Only verified, opted-in, AVAILABLE helpers with a recent standby GPS fix within 1 km can receive requests.'
+                    : 'Only approved, opted-in, AVAILABLE helpers with a recent standby GPS fix within 1 km can receive requests.'
                 }
               />
             ) : (
@@ -533,6 +582,15 @@ export const NearbyHelpPage: React.FC = () => {
               </div>
             )}
           </Card>
+
+          {isReviewer && (
+            <HelperVerificationQueueCard
+              currentUserId={user?.id}
+              onUpdated={() => {
+                void loadData();
+              }}
+            />
+          )}
         </>
       )}
     </div>

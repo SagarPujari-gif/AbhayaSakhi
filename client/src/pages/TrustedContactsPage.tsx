@@ -464,7 +464,7 @@ export const TrustedContactsPage: React.FC = () => {
       }
       setPhoneOtpError(
         res.meta?.code === 'SMS_PROVIDER_UNCONFIGURED'
-          ? `Real SMS unavailable: ${res.error} Configure MSG91 India DLT credentials in backend/.env to deliver OTP codes.`
+          ? 'Mobile SMS verification is currently unavailable on the server. Verified email alerts remain active.'
           : res.error
       );
     }
@@ -994,11 +994,8 @@ export const TrustedContactsPage: React.FC = () => {
             {!smsStatus?.configured && (
               <Notification
                 tone="warning"
-                title="Administrator SMS Provider Not Configured"
-                message={`${
-                  smsStatus?.reason ||
-                  'Configure MSG91 India DLT credentials in backend/.env to send real OTP SMS.'
-                } You can still edit numbers cleanly; Send SMS OTP will confirm live gateway readiness.`}
+                title="Mobile SMS Temporarily Unavailable"
+                message="SMS verification is currently unavailable on this server. You can still manage numbers cleanly and use verified email invitations & emergency alerts."
               />
             )}
 

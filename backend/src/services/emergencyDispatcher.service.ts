@@ -1,6 +1,8 @@
 import { getAppBaseUrl } from '../config/env';
 import { findUserById, findVerifiedUserByEmail } from '../models/user.model';
-import { getActivePushSubscriptionsForRecipientEmail } from '../models/pushSubscription.model';
+import {
+  getActivePushSubscriptionsForRecipientEmail,
+} from '../models/pushSubscription.model';
 import { getTrustedContactById, recordUserActivity } from '../models/workspace.model';
 import {
   ACK_TOKEN_EXPIRY_HOURS,
@@ -44,7 +46,10 @@ import {
   sendEmergencyWebPush,
   WebPushBatchResult,
 } from './webPush.service';
-import { MatchedHelperNotificationTarget } from '../models/nearbyHelpers.model';
+import {
+  MatchedHelperNotificationTarget,
+  updateHelperOfferPushStatus,
+} from '../models/nearbyHelpers.model';
 import type { Socket } from 'socket.io';
 
 /**
@@ -1050,7 +1055,11 @@ export const notifyMatchedNearbyHelpers = async (
   if (notifiedHelpers.length === 0) return;
   const appBase = getAppBaseUrl();
   const helpUrl = `${appBase}/nearby-help`;
-  const pushConfigured = getWebPushStatus().configured;
+  const [pushStatus, caps] = await Promise.all([
+    Promise.resolve(getWebPushStatus()),
+    getEmergencySchemaCapabilities(),
+  ]);
+  const pushReady = pushStatus.configured && caps.hasPushSubscriptionsTable;
 
   await Promise.all(
     notifiedHelpers.map(async (target) => {
@@ -1070,17 +1079,54 @@ export const notifyMatchedNearbyHelpers = async (
         reviewUrl: helpUrl,
       }).catch(() => undefined);
 
-      if (pushConfigured) {
-        const subs = await getActivePushSubscriptionsForRecipientEmail(target.helperEmail).catch(() => []);
-        if (subs.length > 0) {
-          const payload = buildNearbyHelpPushPayload({
-            requestId: target.offerId,
-            offerId: target.offerId,
-            approximateAreaLabel: target.approximateAreaLabel,
-            helpUrl,
-          });
-          await sendEmergencyWebPush({ subscriptions: subs, payload }).catch(() => undefined);
-        }
+      if (!pushReady) {
+        await updateHelperOfferPushStatus(
+          target.offerId,
+          'UNCONFIGURED',
+          'Browser push service is not configured on the server.'
+        );
+        return;
+      }
+
+      const subs = await getActivePushSubscriptionsForRecipientEmail(target.helperEmail).catch(() => []);
+
+      if (subs.length === 0) {
+        await updateHelperOfferPushStatus(
+          target.offerId,
+          'NO_SUBSCRIPTION',
+          'Helper has no active browser push subscription registered.'
+        );
+        return;
+      }
+
+      const payload = buildNearbyHelpPushPayload({
+        requestId: target.offerId,
+        offerId: target.offerId,
+        approximateAreaLabel: target.approximateAreaLabel,
+        helpUrl,
+      });
+
+      const batch = await sendEmergencyWebPush({ subscriptions: subs, payload }).catch(() => null);
+      if (!batch) {
+        await updateHelperOfferPushStatus(
+          target.offerId,
+          'FAILED',
+          'Unexpected Web Push transport error.'
+        );
+      } else if (batch.anyAccepted) {
+        await updateHelperOfferPushStatus(target.offerId, 'ACCEPTED_BY_PUSH_SERVICE');
+      } else if (batch.deactivatedCount > 0 && batch.failedCount === batch.deactivatedCount) {
+        await updateHelperOfferPushStatus(
+          target.offerId,
+          'EXPIRED',
+          batch.lastError || 'Registered browser push subscription expired.'
+        );
+      } else {
+        await updateHelperOfferPushStatus(
+          target.offerId,
+          'FAILED',
+          batch.lastError || 'Browser push service rejected delivery.'
+        );
       }
     })
   );

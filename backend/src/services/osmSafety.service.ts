@@ -70,7 +70,6 @@ const OVERPASS_MIRRORS = [
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass-api.de/api/interpreter',
   'https://lz4.overpass-api.de/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
 ];
 
 const facilityCache = new Map<string, FacilityCacheEntry>();
@@ -278,7 +277,8 @@ export const parseOverpassElements = (
     });
   }
 
-  return deduped.sort((a, b) => a.distanceMeters - b.distanceMeters).slice(0, 220);
+  const dedupedSortLimit = requestedCategory === 'ALL' ? 280 : 220;
+  return deduped.sort((a, b) => a.distanceMeters - b.distanceMeters).slice(0, dedupedSortLimit);
 };
 
 const buildCategoryOverpassClauses = (
@@ -287,9 +287,10 @@ const buildCategoryOverpassClauses = (
   lng: number,
   radius: number
 ): string => {
-  const busR = Math.min(radius, 2000);
+  const busR = Math.min(radius, 2500);
   const allLeanClauses = [
     `node["highway"="bus_stop"](around:${busR},${lat},${lng});`,
+    `node["public_transport"="platform"]["bus"="yes"](around:${busR},${lat},${lng});`,
     `node["amenity"="bus_station"](around:${radius},${lat},${lng});`,
     `node["amenity"="police"](around:${radius},${lat},${lng});`,
     `node["amenity"="hospital"](around:${radius},${lat},${lng});`,
@@ -307,6 +308,8 @@ const buildCategoryOverpassClauses = (
   const blocks: Record<OsmFacilityCategory, string[]> = {
     BUS_STOP: [
       `node["highway"="bus_stop"](around:${busR},${lat},${lng});`,
+      `node["public_transport"="platform"]["bus"="yes"](around:${busR},${lat},${lng});`,
+      `node["public_transport"="stop_position"]["bus"="yes"](around:${busR},${lat},${lng});`,
       `node["amenity"="bus_station"](around:${radius},${lat},${lng});`,
       `way["amenity"="bus_station"](around:${radius},${lat},${lng});`,
     ],
@@ -352,7 +355,35 @@ const buildCategoryOverpassClauses = (
 
   const lines = category === 'ALL' ? allLeanClauses : blocks[category] ?? [];
 
-  return `[out:json][timeout:14];\n(\n  ${lines.join('\n  ')}\n);\nout ${category === 'ALL' ? 'body' : 'center'} 200;`;
+  return `[out:json][timeout:12];\n(\n  ${lines.join('\n  ')}\n);\nout ${category === 'ALL' ? 'body 280' : 'center 220'};`;
+};
+
+const fetchOverpassMirrorElements = async (
+  endpoint: string,
+  overpassQuery: string,
+  timeoutMs: number
+): Promise<any[]> => {
+  const upstream = await withTimeoutFetch(
+    endpoint,
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': 'AbhayaSakhi/1.0 (+https://abhayasakhi.onrender.com)',
+      },
+      body: `data=${encodeURIComponent(overpassQuery)}`,
+    },
+    timeoutMs
+  );
+  if (!upstream.ok) {
+    throw new Error(`Overpass HTTP ${upstream.status}`);
+  }
+  const payload: any = await upstream.json();
+  if (!Array.isArray(payload?.elements)) {
+    throw new Error('Malformed Overpass JSON payload');
+  }
+  return payload.elements;
 };
 
 /**
@@ -441,6 +472,35 @@ export const lookupOsmSafetyFacilities = async (params: {
     };
   }
 
+  if (!params.forceRefresh) {
+    for (const supersetRadius of [radius, 2000, 3000, 5000]) {
+      if (supersetRadius < radius) continue;
+      const superset = facilityCache.get(
+        buildFacilityCacheKey(params.lat, params.lng, supersetRadius, 'ALL')
+      );
+      if (superset && now - superset.storedAt < FACILITY_CACHE_TTL_MS) {
+        const sliced = superset.facilities
+          .filter((f) => category === 'ALL' || f.kind === category)
+          .map((f) => ({
+            ...f,
+            distanceMeters: Math.round(haversineOsmMeters(params.lat, params.lng, f.lat, f.lng)),
+          }))
+          .filter((f) => f.distanceMeters <= radius)
+          .sort((a, b) => a.distanceMeters - b.distanceMeters);
+
+        return {
+          available: true,
+          cached: true,
+          stale: false,
+          retryable: false,
+          source: 'OpenStreetMap Overpass (Cached)',
+          fetchedAt: new Date(superset.storedAt).toISOString(),
+          facilities: sliced,
+        };
+      }
+    }
+  }
+
   const existing = inFlightFacilities.get(key);
   if (existing) {
     return existing;
@@ -449,58 +509,45 @@ export const lookupOsmSafetyFacilities = async (params: {
   const overpassQuery = buildCategoryOverpassClauses(category, params.lat, params.lng, radius);
 
   const task = (async (): Promise<OsmFacilitiesLookupResult> => {
-    const backoffDelaysMs = [0, 150, 250, 250];
+    let elements: any[] | null = null;
 
-    for (let i = 0; i < OVERPASS_MIRRORS.length; i++) {
-      if ((backoffDelaysMs[i] ?? 0) > 0) {
-        await sleep(backoffDelaysMs[i]);
-      }
-      const endpoint = OVERPASS_MIRRORS[i];
-      try {
-        const upstream = await withTimeoutFetch(
-          endpoint,
-          {
-            method: 'POST',
-            headers: {
-              Accept: 'application/json',
-              'Content-Type': 'application/x-www-form-urlencoded',
-              'User-Agent': 'AbhayaSakhi/1.0 (https://abhayasakhi.onrender.com)',
-            },
-            body: `data=${encodeURIComponent(overpassQuery)}`,
-          },
-          16000
-        );
-
-        if (!upstream.ok) {
-          continue;
+    // Race top 2 mirrors first so one overloaded mirror cannot stall the request for 15s+
+    try {
+      elements = await Promise.any(
+        OVERPASS_MIRRORS.slice(0, 2).map((endpoint) =>
+          fetchOverpassMirrorElements(endpoint, overpassQuery, 9000)
+        )
+      );
+    } catch {
+      // Fallback sequentially to remaining mirror(s)
+      for (const endpoint of OVERPASS_MIRRORS.slice(2)) {
+        try {
+          elements = await fetchOverpassMirrorElements(endpoint, overpassQuery, 8000);
+          break;
+        } catch {
+          // Next mirror
         }
-
-        const payload: any = await upstream.json();
-        const elements = Array.isArray(payload?.elements) ? payload.elements : null;
-        if (!elements) {
-          continue;
-        }
-
-        const facilities = parseOverpassElements(elements, params.lat, params.lng, category);
-        const storedAt = Date.now();
-        overpassCooldownUntil = 0;
-        setBoundedMap(facilityCache, key, {
-          facilities,
-          storedAt,
-        });
-
-        return {
-          available: true,
-          cached: false,
-          stale: false,
-          retryable: false,
-          source: 'OpenStreetMap Overpass',
-          fetchedAt: new Date(storedAt).toISOString(),
-          facilities,
-        };
-      } catch {
-        // Try next mirror with backoff
       }
+    }
+
+    if (elements) {
+      const facilities = parseOverpassElements(elements, params.lat, params.lng, category);
+      const storedAt = Date.now();
+      overpassCooldownUntil = 0;
+      setBoundedMap(facilityCache, key, {
+        facilities,
+        storedAt,
+      });
+
+      return {
+        available: true,
+        cached: false,
+        stale: false,
+        retryable: false,
+        source: 'OpenStreetMap Overpass',
+        fetchedAt: new Date(storedAt).toISOString(),
+        facilities,
+      };
     }
 
     // Enter short cooldown to prevent hammering saturated public Overpass mirrors

@@ -19,7 +19,7 @@ import {
   verifyPhoneOtpChallenge,
 } from '../models/phoneVerification.model';
 import {
-  getSmsProviderStatus,
+  getPublicSmsProviderStatus,
   maskPhoneNumber,
   sendVerificationSmsOtp,
   validatePhoneE164,
@@ -360,13 +360,12 @@ export const postSendProfilePhoneOtp = async (
       return;
     }
 
-    const smsStatus = getSmsProviderStatus('OTP');
+    const smsStatus = getPublicSmsProviderStatus('OTP');
     if (!smsStatus.configured) {
       res.status(503).json({
         status: 'error',
         code: 'SMS_PROVIDER_UNCONFIGURED',
         error: smsStatus.reason,
-        missingFields: smsStatus.missingFields,
       });
       return;
     }

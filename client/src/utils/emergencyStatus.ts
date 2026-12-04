@@ -55,19 +55,19 @@ export function realtimeStatusTone(status?: RealtimeDeliveryStatus): EmergencyBa
 export function formatRealtimeStatusLabel(status?: RealtimeDeliveryStatus): string {
   switch (status) {
     case 'ACKNOWLEDGED':
-      return 'ACKNOWLEDGED';
+      return 'ACKNOWLEDGED (Confirmed by recipient)';
     case 'SOCKET_DELIVERED_TO_CONNECTED_SESSION':
-      return 'SOCKET_DELIVERED_TO_CONNECTED_SESSION (Live Alert Shown)';
+      return 'SOCKET_DELIVERED_TO_CONNECTED_SESSION (Delivered to connected session)';
     case 'SENT_TO_PUSH_SERVICE':
-      return 'SENT_TO_PUSH_SERVICE (Push Queued — Unconfirmed)';
+      return 'SENT_TO_PUSH_SERVICE (Accepted by push service — not proof user saw/heard alert)';
     case 'QUEUED':
-      return 'QUEUED (Offline Recovery Active)';
+      return 'QUEUED (Awaiting delivery / reconnect)';
     case 'FAILED':
       return 'FAILED';
     case 'EXPIRED':
       return 'EXPIRED';
     case 'PENDING':
-      return 'PENDING';
+      return 'PENDING (Queued for dispatch)';
     case 'NOT_APPLICABLE':
       return 'NOT_APPLICABLE';
     default:

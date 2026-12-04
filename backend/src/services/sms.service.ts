@@ -139,7 +139,30 @@ export const getSmsProviderStatus = (purpose: 'GENERAL' | 'OTP' | 'SOS' = 'GENER
       'MSG91_SOS_TEMPLATE_ID',
     ],
     reason:
-      'No SMS provider is configured (SMS_PROVIDER=none). Configure MSG91 India DLT credentials in backend/.env to enable real mobile OTP verification and SOS SMS alerts.',
+      'No SMS provider is configured (SMS_PROVIDER=none). Configure MSG91 India DLT credentials in server environment variables to enable real mobile OTP verification and SOS SMS alerts.',
+  };
+};
+
+/**
+ * Sanitized SMS availability summary for non-admin user endpoints (never leaks backend setup details).
+ */
+export const getPublicSmsProviderStatus = (
+  purpose: 'GENERAL' | 'OTP' | 'SOS' = 'GENERAL'
+): SmsProviderStatus => {
+  const status = getSmsProviderStatus(purpose);
+  if (status.configured) {
+    return {
+      configured: true,
+      provider: status.provider,
+      missingFields: [],
+      reason: 'SMS alerts and verification codes are active.',
+    };
+  }
+  return {
+    configured: false,
+    provider: 'none',
+    missingFields: [],
+    reason: 'SMS delivery is currently unavailable on this server.',
   };
 };
 

@@ -413,7 +413,7 @@ export const emitNearbyHelpRequestToUser = (
 
 export const emitNearbyHelpStatusToUser = (
   targetUserId: string,
-  eventName: 'nearby-help:accepted' | 'nearby-help:cleared' | 'nearby-help:message',
+  eventName: 'nearby-help:accepted' | 'nearby-help:declined' | 'nearby-help:cleared' | 'nearby-help:message',
   payload: Record<string, unknown>
 ): void => {
   if (!ioInstance) return;

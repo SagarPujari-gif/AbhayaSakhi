@@ -70,9 +70,13 @@ import {
   buildSafetyReportPinHtml,
   escapeHtml,
 } from '../utils/mapMarkers';
+import {
+  filterSafetyFacilities,
+  toggleFacilityCategorySelection,
+} from '../utils/safetyMapFilters';
 
-const DEFAULT_CENTER: [number, number] = [20.5937, 78.9629];
-const DEFAULT_ZOOM = 5;
+const DEFAULT_CENTER: [number, number] = [12.9716, 77.5946];
+const DEFAULT_ZOOM = 14;
 
 const CATEGORY_META: Record<
   SafetyReportCategory,
@@ -294,12 +298,15 @@ export const CommunitySafetyMapPage: React.FC = () => {
   const [showFacilityInfo, setShowFacilityInfo] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  // Public Places Filters (OpenStreetMap Overpass)
-  const [facilityCategoryFilter, setFacilityCategoryFilter] = useState<OsmSafetyFacilityKind | 'ALL'>('ALL');
+  // Public Places Filters (OpenStreetMap Overpass — [] means all 8 categories)
+  const [selectedFacilityKinds, setSelectedFacilityKinds] = useState<OsmSafetyFacilityKind[]>([]);
   const [facilityRadiusMeters, setFacilityRadiusMeters] = useState<number>(2000);
   const [facilitySearchText, setFacilitySearchText] = useState<string>('');
   const [facilityFetchedAt, setFacilityFetchedAt] = useState<string | null>(null);
-  const [facilityAnchor, setFacilityAnchor] = useState<{ lat: number; lng: number } | null>(null);
+  const [facilityAnchor, setFacilityAnchor] = useState<{ lat: number; lng: number } | null>({
+    lat: DEFAULT_CENTER[0],
+    lng: DEFAULT_CENTER[1],
+  });
 
   // Reports & Selection
   const [reports, setReports] = useState<PublicSafetyReport[]>([]);
@@ -445,15 +452,23 @@ export const CommunitySafetyMapPage: React.FC = () => {
     }
   }, []);
 
-  // Center once on real visible reports when user hasn't centered yet
+  // Center once on nearby visible reports when focused in the same metro area (never zoom out broadly)
   useEffect(() => {
     if (didAutoFocusReportsRef.current || visibleReports.length === 0 || !mapRef.current) return;
     didAutoFocusReportsRef.current = true;
     if (visibleReports.length === 1) {
-      panOrFlyTo(visibleReports[0].lat, visibleReports[0].lng, 14);
+      panOrFlyTo(visibleReports[0].lat, visibleReports[0].lng, 15);
+      void loadFacilitiesAround(visibleReports[0].lat, visibleReports[0].lng, false);
     } else {
       const bounds = L.latLngBounds(visibleReports.map((r) => [r.lat, r.lng] as [number, number]));
-      mapRef.current.fitBounds(bounds.pad(0.25), { maxZoom: 14 });
+      const latSpan = Math.abs(bounds.getNorth() - bounds.getSouth());
+      const lngSpan = Math.abs(bounds.getEast() - bounds.getWest());
+      if (latSpan <= 1.2 && lngSpan <= 1.2) {
+        mapRef.current.fitBounds(bounds.pad(0.25), { maxZoom: 15 });
+        const center = bounds.getCenter();
+        currentCenterRef.current = { lat: center.lat, lng: center.lng };
+        void loadFacilitiesAround(center.lat, center.lng, false);
+      }
     }
   }, [panOrFlyTo, visibleReports]);
 
@@ -534,15 +549,24 @@ export const CommunitySafetyMapPage: React.FC = () => {
         setFacilityNotice('Public places discovery layer is temporarily unavailable.');
       }
     },
-    [facilityCategoryFilter, facilityRadiusMeters]
+    [facilityRadiusMeters]
   );
 
-  // If browser geolocation permission is already granted, auto-center once without nagging
+  // Auto-center via GPS when already granted; otherwise load public places once around the focused default viewport
   const didAutoLocateRef = useRef(false);
   useEffect(() => {
     if (didAutoLocateRef.current) return;
     didAutoLocateRef.current = true;
-    if (typeof navigator === 'undefined' || !navigator.permissions?.query) return;
+
+    const loadDefaultViewport = () => {
+      void loadFacilitiesAround(DEFAULT_CENTER[0], DEFAULT_CENTER[1], false);
+    };
+
+    if (typeof navigator === 'undefined' || !navigator.permissions?.query) {
+      loadDefaultViewport();
+      return;
+    }
+
     void navigator.permissions
       .query({ name: 'geolocation' as PermissionName })
       .then((perm) => {
@@ -559,18 +583,24 @@ export const CommunitySafetyMapPage: React.FC = () => {
               panOrFlyTo(coords.lat, coords.lng, 15);
               void loadFacilitiesAround(coords.lat, coords.lng, false);
             },
-            () => undefined,
+            () => {
+              loadDefaultViewport();
+            },
             { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
           );
+        } else {
+          loadDefaultViewport();
         }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        loadDefaultViewport();
+      });
   }, [loadFacilitiesAround, panOrFlyTo]);
 
-  // Trigger place reload when distance radius changes around an anchored location (category filters filter locally cleanly)
+  // Trigger place reload when distance radius changes around the active map anchor
   useEffect(() => {
     if (!showFacilitiesLayer) return;
-    const target = userLocation || facilityAnchor;
+    const target = facilityAnchor || userLocation;
     if (!target) return;
     void loadFacilitiesAround(target.lat, target.lng, false, facilityRadiusMeters);
   }, [facilityRadiusMeters, showFacilitiesLayer, loadFacilitiesAround]);
@@ -579,7 +609,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
     const next = !showFacilitiesLayer;
     setShowFacilitiesLayer(next);
     if (next) {
-      const target = userLocation || currentCenterRef.current;
+      const target = facilityAnchor || userLocation || currentCenterRef.current;
       void loadFacilitiesAround(target.lat, target.lng, false);
     } else {
       setShowFacilityInfo(false);
@@ -587,7 +617,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
   };
 
   const handleRetryFacilities = () => {
-    const target = userLocation || currentCenterRef.current;
+    const target = facilityAnchor || userLocation || currentCenterRef.current;
     void loadFacilitiesAround(target.lat, target.lng, true);
   };
 
@@ -651,7 +681,9 @@ export const CommunitySafetyMapPage: React.FC = () => {
 
   const handlePickSearchResult = (place: GeocodeResult) => {
     setSearchResults([]);
+    setSelectedFacility(null);
     setSearchQuery(place.displayName.split(',')[0] || place.displayName);
+    setFacilityAnchor({ lat: place.lat, lng: place.lng });
     panOrFlyTo(place.lat, place.lng, 15);
     if (showFacilitiesLayer) {
       void loadFacilitiesAround(place.lat, place.lng, false);
@@ -903,10 +935,24 @@ export const CommunitySafetyMapPage: React.FC = () => {
     setModerationFilter('ALL_VISIBLE');
     setDaysFilter('ALL');
     setTextFilter('');
+    setSelectedFacilityKinds([]);
+    setFacilitySearchText('');
+    setFacilityRadiusMeters(2000);
+    setShowFacilitiesLayer(true);
     setShowConcernsLayer(true);
     setShowReviewedLayer(true);
+    setSelectedFacility(null);
     handleClearRoute();
   };
+
+  const hasActiveFilters =
+    selectedFacilityKinds.length > 0 ||
+    facilitySearchText.trim().length > 0 ||
+    facilityRadiusMeters !== 2000 ||
+    categoryFilter !== 'ALL' ||
+    moderationFilter !== 'ALL_VISIBLE' ||
+    daysFilter !== 'ALL' ||
+    textFilter.trim().length > 0;
 
   const handleMapClick = useCallback(
     (lat: number, lng: number) => {
@@ -931,38 +977,39 @@ export const CommunitySafetyMapPage: React.FC = () => {
 
   const filteredFacilities = useMemo(() => {
     if (!showFacilitiesLayer) return [];
-    const origin = userLocation || facilityAnchor || currentCenterRef.current;
-    const kw = facilitySearchText.trim().toLowerCase();
-
-    return facilities
-      .filter((f) => {
-        if (facilityCategoryFilter !== 'ALL' && f.kind !== facilityCategoryFilter) {
-          return false;
-        }
-        const dist = haversineMeters(origin.lat, origin.lng, f.lat, f.lng);
-        if (dist > facilityRadiusMeters) {
-          return false;
-        }
-        if (kw) {
-          const hay = `${f.name} ${f.address || ''} ${f.subType || ''}`.toLowerCase();
-          if (!hay.includes(kw)) return false;
-        }
-        return true;
-      })
-      .map((f) => ({
-        ...f,
-        distanceMeters: Math.round(haversineMeters(origin.lat, origin.lng, f.lat, f.lng)),
-      }))
-      .sort((a, b) => (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0));
+    const origin = facilityAnchor || userLocation || currentCenterRef.current;
+    return filterSafetyFacilities({
+      facilities,
+      selectedKinds: selectedFacilityKinds,
+      radiusMeters: facilityRadiusMeters,
+      origin,
+      searchText: facilitySearchText,
+    });
   }, [
     facilities,
     facilityAnchor,
-    facilityCategoryFilter,
     facilityRadiusMeters,
     facilitySearchText,
+    selectedFacilityKinds,
     showFacilitiesLayer,
     userLocation,
   ]);
+
+  const facilityCategoryCounts = useMemo(() => {
+    const origin = facilityAnchor || userLocation || currentCenterRef.current;
+    const withinRadius = filterSafetyFacilities({
+      facilities,
+      selectedKinds: [],
+      radiusMeters: facilityRadiusMeters,
+      origin,
+      searchText: facilitySearchText,
+    });
+    const counts: Partial<Record<OsmSafetyFacilityKind, number>> = {};
+    for (const item of withinRadius) {
+      counts[item.kind] = (counts[item.kind] ?? 0) + 1;
+    }
+    return { total: withinRadius.length, counts };
+  }, [facilities, facilityAnchor, facilityRadiusMeters, facilitySearchText, userLocation]);
 
   // Build declarative markers/polylines/circles for shared <AbhayaMap />
   const { mapMarkers, mapPolylines, mapCircles } = useMemo(() => {
@@ -1730,35 +1777,52 @@ export const CommunitySafetyMapPage: React.FC = () => {
                   >
                     <button
                       type="button"
+                      aria-pressed={selectedFacilityKinds.length === 0}
                       onClick={() => {
-                        setFacilityCategoryFilter('ALL');
+                        setSelectedFacilityKinds([]);
                         setShowFacilitiesLayer(true);
                       }}
                       className={`px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold border shadow-xs transition-colors ${
-                        facilityCategoryFilter === 'ALL'
+                        selectedFacilityKinds.length === 0
                           ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
                           : 'bg-white/95 border-[#DCE3E2] text-[#202B2B] hover:border-[#1D4ED8]'
                       }`}
                     >
-                      All Public Places
+                      All Public Places ({facilityCategoryCounts.total})
                     </button>
-                    {(Object.keys(FACILITY_PALETTE) as OsmSafetyFacilityKind[]).map((kind) => (
+                    {(Object.keys(FACILITY_PALETTE) as OsmSafetyFacilityKind[]).map((kind) => {
+                      const isSelected = selectedFacilityKinds.includes(kind);
+                      const count = facilityCategoryCounts.counts[kind] ?? 0;
+                      return (
+                        <button
+                          key={kind}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            setSelectedFacilityKinds((prev) => toggleFacilityCategorySelection(prev, kind));
+                            setShowFacilitiesLayer(true);
+                            setSelectedFacility(null);
+                          }}
+                          className={`px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold border shadow-xs transition-colors ${
+                            isSelected
+                              ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                              : 'bg-white/95 border-[#DCE3E2] text-[#202B2B] hover:border-[#1D4ED8]'
+                          }`}
+                        >
+                          {FACILITY_PALETTE[kind].shortLabel} ({count})
+                        </button>
+                      );
+                    })}
+
+                    {hasActiveFilters && (
                       <button
-                        key={kind}
                         type="button"
-                        onClick={() => {
-                          setFacilityCategoryFilter(kind);
-                          setShowFacilitiesLayer(true);
-                        }}
-                        className={`px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold border shadow-xs transition-colors ${
-                          facilityCategoryFilter === kind
-                            ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                            : 'bg-white/95 border-[#DCE3E2] text-[#202B2B] hover:border-[#1D4ED8]'
-                        }`}
+                        onClick={handleResetFilters}
+                        className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold border border-[#E65D5D] bg-[#FDF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] shadow-xs"
                       >
-                        {FACILITY_PALETTE[kind].shortLabel}
+                        Reset Filters
                       </button>
-                    ))}
+                    )}
 
                     <select
                       aria-label="Nearby places distance radius"
@@ -2146,7 +2210,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                       size="sm"
                       variant="outline"
                       onClick={() => {
-                        setFacilityCategoryFilter('ALL');
+                        setSelectedFacilityKinds([]);
                         setFacilitySearchText('');
                         setFacilityRadiusMeters(5000);
                       }}

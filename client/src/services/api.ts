@@ -53,6 +53,9 @@ import type {
   SafePushSubscription,
   WebPushStatus,
   NearbyHelperProfile,
+  AdminHelperApplication,
+  AdminChannelsStatus,
+  HelperVerificationStatus,
   NearbyHelpRequestOwnerView,
   NearbyHelpOfferHelperView,
   NearbyHelpMessage,
@@ -674,15 +677,59 @@ export async function getAdminUsersApi(query?: AdminUserQuery): Promise<AdminUse
   }
 }
 
+export async function getAdminHelperQueueApi(
+  status: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' = 'ALL'
+): Promise<WorkspaceResult<{ schemaReady: boolean; applications: AdminHelperApplication[] }>> {
+  try {
+    const response = await apiFetch(`${API_ADMIN}/helpers/queue?status=${encodeURIComponent(status)}`, {
+      method: 'GET',
+    });
+    if (!response.ok) {
+      const errorData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errorData, response.status) };
+    }
+    const data = await response.json();
+    return {
+      success: true,
+      data: {
+        schemaReady: Boolean(data.schemaReady),
+        applications: (data.applications || []) as AdminHelperApplication[],
+      },
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to load helper verification queue.' };
+  }
+}
+
+export async function getAdminChannelsStatusApi(): Promise<WorkspaceResult<AdminChannelsStatus>> {
+  try {
+    const response = await apiFetch(`${API_ADMIN}/channels-status`, {
+      method: 'GET',
+    });
+    if (!response.ok) {
+      const errorData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errorData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: data as AdminChannelsStatus };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to load messaging channel status.' };
+  }
+}
+
 export async function adminUpdateHelperVerificationApi(
   userId: string,
-  verificationStatus: 'PENDING' | 'VERIFIED' | 'SUSPENDED'
+  verificationStatus: HelperVerificationStatus,
+  reviewNote?: string
 ): Promise<WorkspaceResult<NearbyHelperProfile>> {
   try {
     const response = await apiFetch(`${API_ADMIN}/users/${userId}/helper-verification`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ verificationStatus }),
+      body: JSON.stringify({
+        verificationStatus,
+        ...(reviewNote && reviewNote.trim() ? { reviewNote: reviewNote.trim() } : {}),
+      }),
     });
     if (!response.ok) {
       const errorData = await parseErrorData(response);

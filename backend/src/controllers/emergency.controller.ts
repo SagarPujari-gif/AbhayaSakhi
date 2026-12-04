@@ -37,7 +37,7 @@ import {
   retryFailedRecipientNow,
 } from '../services/emergencyDispatcher.service';
 import { sendEmergencyResolvedEmail } from '../services/email.service';
-import { getSmsProviderStatus } from '../services/sms.service';
+import { getPublicSmsProviderStatus } from '../services/sms.service';
 import { getWebPushStatus } from '../services/webPush.service';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -104,7 +104,7 @@ export const getEligibleContacts = async (
       ? await getOwnerNearbyHelpRequestByEvent(userId, activeEvent.id).catch(() => null)
       : null;
 
-    const smsProviderStatus = getSmsProviderStatus('SOS');
+    const smsProviderStatus = getPublicSmsProviderStatus('SOS');
 
     res.status(200).json({
       status: 'ok',
@@ -766,14 +766,17 @@ export const getWebPushStatusController = async (
 ): Promise<void> => {
   const status = getWebPushStatus();
   const caps = await getEmergencySchemaCapabilities();
+  const schemaReady = caps.hasPushSubscriptionsTable;
+  const fullyReady =
+    status.configured && caps.hasPushSubscriptionsTable && caps.hasRealtimeRecipientColumns;
   res.status(200).json({
     status: 'ok',
-    configured: status.configured,
-    publicKey: status.publicKey,
-    reason: caps.hasPushSubscriptionsTable
-      ? status.reason
-      : 'Database Migration 016 is pending before browser push subscriptions can be registered.',
-    schemaReady: caps.hasPushSubscriptionsTable,
+    configured: fullyReady,
+    publicKey: fullyReady ? status.publicKey : null,
+    reason: fullyReady
+      ? 'Browser push notifications are active.'
+      : 'Browser push alerts are currently unavailable on the server.',
+    schemaReady,
     sosRealtimeSchemaReady: caps.hasRealtimeRecipientColumns,
   });
 };
@@ -794,16 +797,19 @@ export const getMyPushSubscriptionsController = async (
       getEmergencySchemaCapabilities(),
     ]);
     const push = getWebPushStatus();
+    const schemaReady = caps.hasPushSubscriptionsTable;
+    const fullyReady =
+      push.configured && caps.hasPushSubscriptionsTable && caps.hasRealtimeRecipientColumns;
     res.status(200).json({
       status: 'ok',
       subscriptions,
       pushStatus: {
-        configured: push.configured,
-        publicKey: push.publicKey,
-        reason: caps.hasPushSubscriptionsTable
-          ? push.reason
-          : 'Database Migration 016 is pending before browser push subscriptions can be registered.',
-        schemaReady: caps.hasPushSubscriptionsTable,
+        configured: fullyReady,
+        publicKey: fullyReady ? push.publicKey : null,
+        reason: fullyReady
+          ? 'Browser push notifications are active.'
+          : 'Browser push alerts are currently unavailable on the server.',
+        schemaReady,
         sosRealtimeSchemaReady: caps.hasRealtimeRecipientColumns,
       },
     });
@@ -818,12 +824,15 @@ export const postSubscribePushController = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const pushStatus = getWebPushStatus();
-    if (!pushStatus.configured) {
+    const [pushStatus, caps] = await Promise.all([
+      Promise.resolve(getWebPushStatus()),
+      getEmergencySchemaCapabilities(),
+    ]);
+    if (!pushStatus.configured || !caps.hasPushSubscriptionsTable || !caps.hasRealtimeRecipientColumns) {
       res.status(503).json({
         status: 'error',
         code: 'WEB_PUSH_UNCONFIGURED',
-        error: pushStatus.reason,
+        error: 'Browser push alerts are currently unavailable on the server.',
       });
       return;
     }

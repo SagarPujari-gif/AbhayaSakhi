@@ -199,27 +199,31 @@ export const PushNotificationCard: React.FC<PushNotificationCardProps> = ({
         </div>
         <StatusBadge
           tone={
-            !supported || serverConfigured === false || !schemaReady
+            !supported || serverConfigured !== true || !schemaReady
               ? 'neutral'
               : hasCurrentBrowserSub && permission === 'granted'
                 ? 'success'
-                : permission === 'denied'
-                  ? 'emergency'
+                : permission !== 'granted'
+                  ? permission === 'denied'
+                    ? 'emergency'
+                    : 'warning'
                   : 'warning'
           }
           size="sm"
         >
           {!supported
             ? 'Unsupported Browser'
-            : !schemaReady
-              ? 'Migration 016 Pending'
-              : serverConfigured === false
-                ? 'VAPID Pending'
-                : hasCurrentBrowserSub && permission === 'granted'
-                  ? 'Enabled on This Device'
-                  : permission === 'denied'
-                    ? 'Permission Blocked'
-                    : 'Not Enabled'}
+            : serverConfigured === null
+              ? 'Checking Push Availability...'
+              : !schemaReady || serverConfigured === false
+                ? 'Push Not Configured on Server'
+                : permission !== 'granted'
+                  ? permission === 'denied'
+                    ? 'Permission Denied (Blocked)'
+                    : 'Permission Not Granted'
+                  : !hasCurrentBrowserSub
+                    ? 'Subscription Not Registered'
+                    : 'Active Subscription on This Device'}
         </StatusBadge>
       </CardHeader>
 
@@ -232,15 +236,18 @@ export const PushNotificationCard: React.FC<PushNotificationCardProps> = ({
       )}
 
       <p className="text-xs text-[#697575] leading-relaxed">
-        Receive immediate Emergency SOS alerts even when this tab is in the background or closed
-        (subject to OS/device power &amp; network availability). Powered-off or offline devices
-        cannot ring until connectivity returns and pending alerts sync.
+        Receive Emergency SOS push alerts when this browser stays running or connectivity returns.
+        Push acceptance by a browser service does not prove a recipient saw or heard the alert, and
+        powered-off devices cannot ring until connectivity returns.
       </p>
 
-      {(serverConfigured === false || !schemaReady) && statusReason && (
+      {(serverConfigured === false || !schemaReady) && (
         <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
           <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{statusReason}</span>
+          <span>
+            {statusReason ||
+              'Browser push notifications are currently unavailable on the server. Verified emergency emails remain active.'}
+          </span>
         </div>
       )}
 

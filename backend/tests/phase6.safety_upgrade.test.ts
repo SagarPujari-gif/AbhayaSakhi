@@ -17,9 +17,11 @@ import {
 import {
   cancelNearbyHelpRequestByOwner,
   createNearbyHelpRequestForEvent,
+  normalizeHelperVerificationStatus,
   postNearbyHelpMessage,
   respondToNearbyHelpOffer,
 } from '../src/models/nearbyHelpers.model';
+import { getPublicSmsProviderStatus } from '../src/services/sms.service';
 import {
   parseArcGisGeocodeCandidates,
   parseOverpassElements,
@@ -739,6 +741,105 @@ describe('Phase 6: Emergency Resolution, Live SOS GPS, 8-Category Public Map & 1
       assert.equal(arcgisParsed.length, 1);
       assert.equal(arcgisParsed[0]!.lat, 12.9766);
       assert.equal(arcgisParsed[0]!.lng, 77.6019);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('Part 1, 2, 5, 6 & Security: verifies APPROVED/REJECTED normalization, GPS freshness/validity guards, honest SMS/Push public status, and admin RBAC', async () => {
+    const sqlPath = path.resolve(
+      __dirname,
+      '../src/db/migrations/017_live_sos_location_and_nearby_helpers.sql'
+    );
+    const sql = fs.readFileSync(sqlPath, 'utf8');
+    assert.match(sql, /'APPROVED'/);
+    assert.match(sql, /'REJECTED'/);
+    assert.match(sql, /nearby_helper_profile_audits/);
+    assert.match(sql, /push_delivery_status/);
+
+    assert.equal(normalizeHelperVerificationStatus('APPROVED'), 'APPROVED');
+    assert.equal(normalizeHelperVerificationStatus('VERIFIED'), 'APPROVED');
+    assert.equal(normalizeHelperVerificationStatus('REJECTED'), 'REJECTED');
+    assert.equal(normalizeHelperVerificationStatus('SUSPENDED'), 'REJECTED');
+    assert.equal(normalizeHelperVerificationStatus('unknown'), 'PENDING');
+
+    // Public SMS status must never leak backend setup details or missing env variable names
+    const pubSms = getPublicSmsProviderStatus('OTP');
+    assert.deepEqual(pubSms.missingFields, []);
+    assert.doesNotMatch(pubSms.reason, /backend\/\.env|MSG91|Twilio|SMS_PROVIDER/i);
+
+    // Zero/invalid or overly coarse GPS must be rejected for 1 km helper requests
+    const badNullIsland = await createNearbyHelpRequestForEvent(
+      OWNER_ID,
+      {
+        eventId: EVENT_ID,
+        lat: 0,
+        lng: 0,
+        accuracyMeters: 10,
+        shareOwnerName: true,
+        shareOwnerPhone: false,
+        sharePreciseLocationAfterAccept: true,
+        consentAccepted: true,
+      },
+      { connect: async () => { throw new Error('Should reject GPS before DB'); } } as any
+    );
+    assert.equal(badNullIsland.success, false);
+    if (!badNullIsland.success) assert.equal(badNullIsland.statusCode, 400);
+
+    const badAccuracy = await createNearbyHelpRequestForEvent(
+      OWNER_ID,
+      {
+        eventId: EVENT_ID,
+        lat: 12.9716,
+        lng: 77.5946,
+        accuracyMeters: 12000,
+        shareOwnerName: true,
+        shareOwnerPhone: false,
+        sharePreciseLocationAfterAccept: true,
+        consentAccepted: true,
+      },
+      { connect: async () => { throw new Error('Should reject coarse GPS before DB'); } } as any
+    );
+    assert.equal(badAccuracy.success, false);
+    if (!badAccuracy.success) assert.equal(badAccuracy.statusCode, 400);
+
+    // Verify public_transport=platform + bus=yes maps to BUS_STOP cleanly
+    const ptStop = parseOverpassElements(
+      [
+        {
+          type: 'node',
+          id: 991,
+          lat: 12.9718,
+          lon: 77.595,
+          tags: { public_transport: 'platform', bus: 'yes', name: 'Shivajinagar Platform 2' },
+        },
+      ],
+      12.9716,
+      77.5946,
+      'BUS_STOP'
+    );
+    assert.equal(ptStop.length, 1);
+    assert.equal(ptStop[0]?.kind, 'BUS_STOP');
+
+    // Admin endpoints require authentication
+    const queueRes = await fetch(`${baseUrl}/api/admin/helpers/queue`);
+    assert.equal(queueRes.status, 401);
+    const chRes = await fetch(`${baseUrl}/api/admin/channels-status`);
+    assert.equal(chRes.status, 401);
+
+    // Push status endpoint must remain truthful when VAPID env vars are unset
+    const pushStatusRes = await fetch(`${baseUrl}/api/emergency/push/status`);
+    assert.equal(pushStatusRes.status, 200);
+    const pushStatusBody: any = await pushStatusRes.json();
+    assert.equal(typeof pushStatusBody.configured, 'boolean');
+    assert.doesNotMatch(String(pushStatusBody.reason || ''), /backend\/\.env|VAPID_PRIVATE_KEY/i);
+
+    // Geocode error handling when all providers fail returns ok: false cleanly
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('upstream busy', { status: 503 })) as typeof fetch;
+    try {
+      const geoFail = await searchPlacesNominatim('AllFailQuery-' + Date.now());
+      assert.equal(geoFail.ok, false);
     } finally {
       globalThis.fetch = originalFetch;
     }

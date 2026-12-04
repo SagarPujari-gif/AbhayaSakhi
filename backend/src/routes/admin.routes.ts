@@ -1,7 +1,10 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { requireAuth } from '../middlewares/auth.middleware';
 import { requireRole } from '../middlewares/role.middleware';
 import {
+  getAdminChannelsStatus,
+  getAdminHelperQueue,
   getAdminUsers,
   updateHelperVerificationByAdmin,
   updateUserRoleByAdmin,
@@ -9,17 +12,28 @@ import {
 
 const router = Router();
 
-// All admin endpoints require authentication and strictly ADMIN privileges
+const adminModerationLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: 'error', error: 'Too many moderation actions. Please wait a moment.' },
+});
+
 router.use(requireAuth);
-router.use(requireRole(['ADMIN']));
 
-// GET /api/admin/users
-router.get('/users', getAdminUsers);
+// Admin & Moderator verification queue for Nearby Verified Helpers
+router.get('/helpers/queue', requireRole(['ADMIN', 'MODERATOR']), getAdminHelperQueue);
+router.patch(
+  '/users/:id/helper-verification',
+  requireRole(['ADMIN', 'MODERATOR']),
+  adminModerationLimiter,
+  updateHelperVerificationByAdmin
+);
 
-// PATCH /api/admin/users/:id/role
-router.patch('/users/:id/role', updateUserRoleByAdmin);
-
-// PATCH /api/admin/users/:id/helper-verification
-router.patch('/users/:id/helper-verification', updateHelperVerificationByAdmin);
+// Strictly ADMIN endpoints
+router.get('/users', requireRole(['ADMIN']), getAdminUsers);
+router.patch('/users/:id/role', requireRole(['ADMIN']), adminModerationLimiter, updateUserRoleByAdmin);
+router.get('/channels-status', requireRole(['ADMIN']), getAdminChannelsStatus);
 
 export default router;

@@ -259,7 +259,12 @@ export const EmergencySupportPage: React.FC = () => {
     return subscribeNearbyHelpUpdates((eventName, payload) => {
       if (!activeEvent) return;
       if (payload?.eventId && payload.eventId !== activeEvent.id) return;
-      if (eventName === 'nearby-help:accepted' || eventName === 'nearby-help:message' || eventName === 'nearby-help:cleared') {
+      if (
+        eventName === 'nearby-help:accepted' ||
+        eventName === 'nearby-help:declined' ||
+        eventName === 'nearby-help:message' ||
+        eventName === 'nearby-help:cleared'
+      ) {
         void getOwnerNearbyHelpByEventApi(activeEvent.id).then((res) => {
           if (res.success) setNearbyHelpRequest(res.data);
         });
@@ -718,10 +723,8 @@ export const EmergencySupportPage: React.FC = () => {
         title="Notification Channels & 112 Disclosure"
         message={
           smsStatus?.configured
-            ? `Email notifications and real SMS (${smsStatus.provider.toUpperCase()}) are active for verified, consenting contacts. Browsers cannot automatically place 112 calls—dialing 112 requires your explicit tap.`
-            : `Selected verified contacts receive alert emails with acknowledgement links via the configured email provider. ${
-                smsStatus?.reason || 'SMS alerts require provider credentials in backend/.env.'
-              } Browsers cannot automatically dispatch police to 112—dialing 112 requires your explicit tap.`
+            ? `Active channels: Verified Email notifications and SMS (${smsStatus.provider.toUpperCase()}) for verified, consenting contacts, plus manual 112 dialing. Browsers cannot automatically place 112 calls—dialing 112 requires your explicit tap.`
+            : 'Active channels: Verified Email notifications (plus manual 112 dialing and optional 1 km Nearby Verified Helpers). SMS alerts are currently unavailable on this server. Browsers cannot automatically dispatch police to 112—dialing 112 requires your explicit tap.'
         }
       />
 
@@ -1010,10 +1013,15 @@ export const EmergencySupportPage: React.FC = () => {
                         </div>
                       </div>
                     ) : (
-                      <p className="text-[#202B2B]">
-                        Alerted {nearbyHelpRequest.helperNotifiedCount} verified helper(s) within 1 km (expires{' '}
-                        {formatIndianDateTime(nearbyHelpRequest.expiresAt)}).
-                      </p>
+                      <div className="space-y-1 text-[#202B2B]">
+                        <p>
+                          Alerted <strong>{nearbyHelpRequest.helperNotifiedCount}</strong> verified helper(s) within 1 km (expires{' '}
+                          {formatIndianDateTime(nearbyHelpRequest.expiresAt)}).
+                        </p>
+                        <p className="text-[11px] text-[#475569]">
+                          Push accepted by browser service: {nearbyHelpRequest.pushAcceptedCount ?? 0} &bull; Declined: {nearbyHelpRequest.declinedCount ?? 0} &bull; Push unavailable/unsubscribed: {nearbyHelpRequest.pushUnavailableCount ?? 0} &bull; Push failed: {nearbyHelpRequest.pushFailedCount ?? 0}
+                        </p>
+                      </div>
                     )}
 
                     {(nearbyHelpRequest.status === 'SEARCHING' || nearbyHelpRequest.status === 'ACCEPTED') && (

@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS nearby_helper_profiles (
   verification_status  VARCHAR(20)      NOT NULL DEFAULT 'PENDING',
   verified_by          UUID             NULL REFERENCES users(id) ON DELETE SET NULL,
   verified_at          TIMESTAMPTZ      NULL,
+  review_note          TEXT             NULL,
   availability_status  VARCHAR(20)      NOT NULL DEFAULT 'OFFLINE',
   last_lat             DOUBLE PRECISION NULL,
   last_lng             DOUBLE PRECISION NULL,
@@ -64,7 +65,7 @@ CREATE TABLE IF NOT EXISTS nearby_helper_profiles (
   updated_at           TIMESTAMPTZ      NOT NULL DEFAULT NOW(),
 
   CONSTRAINT chk_nearby_helper_verification CHECK (
-    verification_status IN ('PENDING', 'VERIFIED', 'SUSPENDED')
+    verification_status IN ('PENDING', 'APPROVED', 'REJECTED', 'VERIFIED', 'SUSPENDED')
   ),
   CONSTRAINT chk_nearby_helper_availability CHECK (
     availability_status IN ('OFFLINE', 'AVAILABLE', 'BUSY')
@@ -76,6 +77,41 @@ CREATE TABLE IF NOT EXISTS nearby_helper_profiles (
     last_lng IS NULL OR (last_lng >= -180 AND last_lng <= 180)
   )
 );
+
+ALTER TABLE nearby_helper_profiles
+  ADD COLUMN IF NOT EXISTS review_note TEXT NULL;
+
+ALTER TABLE nearby_helper_profiles
+  DROP CONSTRAINT IF EXISTS chk_nearby_helper_verification;
+
+ALTER TABLE nearby_helper_profiles
+  ADD CONSTRAINT chk_nearby_helper_verification CHECK (
+    verification_status IN ('PENDING', 'APPROVED', 'REJECTED', 'VERIFIED', 'SUSPENDED')
+  );
+
+UPDATE nearby_helper_profiles
+SET verification_status = CASE
+      WHEN verification_status = 'VERIFIED' THEN 'APPROVED'
+      WHEN verification_status = 'SUSPENDED' THEN 'REJECTED'
+      ELSE verification_status
+    END
+WHERE verification_status IN ('VERIFIED', 'SUSPENDED');
+
+CREATE TABLE IF NOT EXISTS nearby_helper_profile_audits (
+  id                           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  target_user_id               UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  actor_user_id                UUID        NULL REFERENCES users(id) ON DELETE SET NULL,
+  action                       VARCHAR(40) NOT NULL,
+  previous_verification_status VARCHAR(20) NULL,
+  next_verification_status     VARCHAR(20) NULL,
+  previous_availability_status VARCHAR(20) NULL,
+  next_availability_status     VARCHAR(20) NULL,
+  note                         TEXT        NULL,
+  created_at                   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_nearby_helper_profile_audits_target
+  ON nearby_helper_profile_audits (target_user_id, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_nearby_helper_profiles_active
   ON nearby_helper_profiles (opted_in, verification_status, availability_status, location_updated_at DESC);
@@ -128,6 +164,8 @@ CREATE TABLE IF NOT EXISTS nearby_help_offers (
   access_token_hash      VARCHAR(255) NULL,
   token_expires_at       TIMESTAMPTZ  NULL,
   token_revoked_at       TIMESTAMPTZ  NULL,
+  push_delivery_status   VARCHAR(32)  NOT NULL DEFAULT 'NOT_ATTEMPTED',
+  push_last_error        TEXT         NULL,
   helper_note            TEXT         NULL,
   responded_at           TIMESTAMPTZ  NULL,
   created_at             TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
@@ -138,6 +176,10 @@ CREATE TABLE IF NOT EXISTS nearby_help_offers (
     status IN ('NOTIFIED', 'ACCEPTED', 'DECLINED', 'EXPIRED', 'REVOKED')
   )
 );
+
+ALTER TABLE nearby_help_offers
+  ADD COLUMN IF NOT EXISTS push_delivery_status VARCHAR(32) NOT NULL DEFAULT 'NOT_ATTEMPTED',
+  ADD COLUMN IF NOT EXISTS push_last_error TEXT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_nearby_help_offers_helper
   ON nearby_help_offers (helper_user_id, status, created_at DESC);

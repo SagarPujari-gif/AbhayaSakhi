@@ -13,8 +13,15 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { RoleBadge } from '../components/common/RoleBadge';
-import { adminUpdateHelperVerificationApi, getAdminUsersApi, updateUserRoleApi } from '../services/api';
-import type { User, UserRole, AdminPagination } from '../types/auth';
+import { HelperVerificationQueueCard } from '../components/safety/HelperVerificationQueueCard';
+import { ProfilePhotoLightbox } from '../components/ui/ProfilePhotoLightbox';
+import {
+  adminUpdateHelperVerificationApi,
+  getAdminChannelsStatusApi,
+  getAdminUsersApi,
+  updateUserRoleApi,
+} from '../services/api';
+import type { AdminChannelsStatus, AdminPagination, User, UserRole } from '../types/auth';
 import {
   Button,
   Card,
@@ -56,6 +63,8 @@ export const AdminUsersPage: React.FC = () => {
   const [isUpdatingRole, setIsUpdatingRole] = useState<boolean>(false);
   const [isUpdatingHelper, setIsUpdatingHelper] = useState<boolean>(false);
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState<boolean>(false);
+  const [channelsStatus, setChannelsStatus] = useState<AdminChannelsStatus | null>(null);
+  const [lightboxUser, setLightboxUser] = useState<{ url: string; name: string } | null>(null);
 
   const fetchUsers = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -83,7 +92,12 @@ export const AdminUsersPage: React.FC = () => {
 
   useEffect(() => {
     fetchUsers();
-  }, [fetchUsers]);
+    if (isAuthenticated) {
+      void getAdminChannelsStatusApi().then((r) => {
+        if (r.success) setChannelsStatus(r.data);
+      });
+    }
+  }, [fetchUsers, isAuthenticated]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -248,11 +262,23 @@ export const AdminUsersPage: React.FC = () => {
                             <div className="flex items-center gap-3">
                               <div className="w-8 h-8 rounded-full overflow-hidden bg-[#DCEFEB] text-[#116B68] flex items-center justify-center font-semibold text-xs flex-shrink-0">
                                 {u.profilePhotoUrl ? (
-                                  <img
-                                    src={u.profilePhotoUrl}
-                                    alt={u.fullName}
-                                    className="w-full h-full object-cover"
-                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setLightboxUser({
+                                        url: u.profilePhotoUrl!,
+                                        name: u.fullName,
+                                      })
+                                    }
+                                    aria-label={`View photo of ${u.fullName}`}
+                                    className="w-full h-full cursor-pointer"
+                                  >
+                                    <img
+                                      src={u.profilePhotoUrl}
+                                      alt={u.fullName}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  </button>
                                 ) : (
                                   <span>{getInitials(u.fullName)}</span>
                                 )}
@@ -313,13 +339,22 @@ export const AdminUsersPage: React.FC = () => {
                     <div key={u.id} className="p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-9 h-9 rounded-full overflow-hidden bg-[#DCEFEB] text-[#116B68] flex items-center justify-center font-semibold text-xs flex-shrink-0">
+          <div className="w-9 h-9 rounded-full overflow-hidden bg-[#DCEFEB] text-[#116B68] flex items-center justify-center font-semibold text-xs flex-shrink-0">
                             {u.profilePhotoUrl ? (
-                              <img
-                                src={u.profilePhotoUrl}
-                                alt={u.fullName}
-                                className="w-full h-full object-cover"
-                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLightboxUser({ url: u.profilePhotoUrl!, name: u.fullName })
+                                }
+                                aria-label={`View photo of ${u.fullName}`}
+                                className="w-full h-full cursor-pointer"
+                              >
+                                <img
+                                  src={u.profilePhotoUrl}
+                                  alt={u.fullName}
+                                  className="w-full h-full object-cover"
+                                />
+                              </button>
                             ) : (
                               <span>{getInitials(u.fullName)}</span>
                             )}
@@ -439,9 +474,9 @@ export const AdminUsersPage: React.FC = () => {
                   <span className="text-[#697575] text-xs font-medium">Nearby Helper (1 km)</span>
                   <StatusBadge
                     tone={
-                      detailUser.nearbyHelper?.verificationStatus === 'VERIFIED'
+                      detailUser.nearbyHelper?.verificationStatus === 'APPROVED'
                         ? 'success'
-                        : detailUser.nearbyHelper?.verificationStatus === 'SUSPENDED'
+                        : detailUser.nearbyHelper?.verificationStatus === 'REJECTED'
                           ? 'emergency'
                           : 'neutral'
                     }
@@ -458,14 +493,18 @@ export const AdminUsersPage: React.FC = () => {
                   <Button
                     size="sm"
                     variant="primary"
-                    disabled={isUpdatingHelper || detailUser.nearbyHelper?.verificationStatus === 'VERIFIED'}
+                    disabled={
+                      detailUser.id === currentAdmin?.id ||
+                      isUpdatingHelper ||
+                      detailUser.nearbyHelper?.verificationStatus === 'APPROVED'
+                    }
                     isLoading={isUpdatingHelper}
                     onClick={async () => {
                       setIsUpdatingHelper(true);
-                      const r = await adminUpdateHelperVerificationApi(detailUser.id, 'VERIFIED');
+                      const r = await adminUpdateHelperVerificationApi(detailUser.id, 'APPROVED');
                       setIsUpdatingHelper(false);
                       if (r.success) {
-                        setSuccessMessage(r.message || 'Helper verified.');
+                        setSuccessMessage(r.message || 'Helper approved.');
                         setDetailUser((prev) =>
                           prev
                             ? {
@@ -484,18 +523,22 @@ export const AdminUsersPage: React.FC = () => {
                       }
                     }}
                   >
-                    Verify Helper
+                    Approve Helper
                   </Button>
                   <Button
                     size="sm"
-                    variant="outline"
-                    disabled={isUpdatingHelper || detailUser.nearbyHelper?.verificationStatus === 'SUSPENDED'}
+                    variant="emergency"
+                    disabled={
+                      detailUser.id === currentAdmin?.id ||
+                      isUpdatingHelper ||
+                      detailUser.nearbyHelper?.verificationStatus === 'REJECTED'
+                    }
                     onClick={async () => {
                       setIsUpdatingHelper(true);
-                      const r = await adminUpdateHelperVerificationApi(detailUser.id, 'SUSPENDED');
+                      const r = await adminUpdateHelperVerificationApi(detailUser.id, 'REJECTED');
                       setIsUpdatingHelper(false);
                       if (r.success) {
-                        setSuccessMessage(r.message || 'Helper suspended.');
+                        setSuccessMessage(r.message || 'Helper rejected.');
                         setDetailUser((prev) =>
                           prev
                             ? {
@@ -514,7 +557,7 @@ export const AdminUsersPage: React.FC = () => {
                       }
                     }}
                   >
-                    Suspend Helper
+                    Reject Helper
                   </Button>
                 </div>
               </div>
@@ -576,6 +619,87 @@ export const AdminUsersPage: React.FC = () => {
           </div>
         )}
       </ConfirmDialog>
+      {/* Administrator Messaging & Database Setup Diagnostics (Admin Only) */}
+      {channelsStatus && (
+        <Card padding="lg" className="space-y-3 border border-[#DCE3E2]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-[#202B2B]">
+                Administrator Channel &amp; Provider Configuration
+              </h2>
+              <p className="text-xs text-[#697575]">
+                Server-only provider readiness diagnostics. Ordinary users only see available delivery channels and never see environment setup instructions.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div className="p-3 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-[#202B2B]">SMS Gateway ({channelsStatus.sms.provider.toUpperCase()})</span>
+                <StatusBadge
+                  tone={channelsStatus.sms.configuredForOtp && channelsStatus.sms.configuredForSos ? 'success' : 'warning'}
+                  size="sm"
+                >
+                  {channelsStatus.sms.configuredForOtp && channelsStatus.sms.configuredForSos
+                    ? 'Active'
+                    : 'Not Configured'}
+                </StatusBadge>
+              </div>
+              <p className="text-[#475569]">{channelsStatus.sms.reason}</p>
+              <p className="text-[11px] text-[#697575]">{channelsStatus.sms.dltRequirements}</p>
+              {channelsStatus.sms.missingFields.length > 0 && (
+                <p className="text-[11px] font-mono text-[#92400E]">
+                  Missing env vars: {channelsStatus.sms.missingFields.join(', ')}
+                </p>
+              )}
+            </div>
+
+            <div className="p-3 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-[#202B2B]">Web Push &amp; Migrations 016 / 017</span>
+                <StatusBadge
+                  tone={channelsStatus.webPush.activeReady && channelsStatus.nearbyHelpers.schemaReady ? 'success' : 'warning'}
+                  size="sm"
+                >
+                  {channelsStatus.webPush.activeReady && channelsStatus.nearbyHelpers.schemaReady
+                    ? 'Ready'
+                    : 'Setup Incomplete'}
+                </StatusBadge>
+              </div>
+              <p className="text-[#475569]">
+                Web Push: {channelsStatus.webPush.activeReady ? 'VAPID + Migration 016 active' : channelsStatus.webPush.reason}
+              </p>
+              <p className="text-[#475569]">
+                WhatsApp: {channelsStatus.whatsapp.reason}
+              </p>
+              {(channelsStatus.webPush.missingFields.length > 0 ||
+                channelsStatus.nearbyHelpers.missingFields.length > 0) && (
+                <p className="text-[11px] font-mono text-[#92400E]">
+                  Missing:{' '}
+                  {[...channelsStatus.webPush.missingFields, ...channelsStatus.nearbyHelpers.missingFields].join(', ')}
+                </p>
+              )}
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Nearby Helper Verification Queue */}
+      <HelperVerificationQueueCard
+        currentUserId={currentAdmin?.id}
+        onUpdated={() => {
+          void fetchUsers();
+        }}
+      />
+
+      <ProfilePhotoLightbox
+        isOpen={Boolean(lightboxUser)}
+        imageUrl={lightboxUser?.url ?? null}
+        alt={lightboxUser?.name ?? 'User avatar'}
+        caption={lightboxUser?.name}
+        onClose={() => setLightboxUser(null)}
+      />
     </div>
   );
 };

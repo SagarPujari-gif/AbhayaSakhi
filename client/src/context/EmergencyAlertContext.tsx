@@ -259,7 +259,13 @@ export const EmergencyAlertProvider: React.FC<{ children: React.ReactNode }> = (
       }
     );
 
-    for (const evtName of ['nearby-help:request', 'nearby-help:accepted', 'nearby-help:cleared', 'nearby-help:message']) {
+    for (const evtName of [
+      'nearby-help:request',
+      'nearby-help:accepted',
+      'nearby-help:declined',
+      'nearby-help:cleared',
+      'nearby-help:message',
+    ]) {
       socket.on(evtName, (payload: Record<string, unknown>) => {
         if (cancelled) return;
         for (const listener of nearbyHelpListenersRef.current) {

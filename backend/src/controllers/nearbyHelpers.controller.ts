@@ -244,6 +244,12 @@ export const postDeclineHelperOfferController = async (
       return;
     }
 
+    emitNearbyHelpStatusToUser(outcome.ownerUserId, 'nearby-help:declined', {
+      requestId: outcome.requestId,
+      eventId: outcome.eventId,
+      declinedAt: new Date().toISOString(),
+    });
+
     res.status(200).json({
       status: 'ok',
       message: 'Declined nearby assistance request.',

@@ -1,11 +1,23 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Camera, KeyRound, PhoneCall, Trash2, Edit3, Save, ArrowLeft, Loader2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  Camera,
+  KeyRound,
+  PhoneCall,
+  Trash2,
+  Edit3,
+  Save,
+  ArrowLeft,
+  Loader2,
+  Maximize2,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { RoleBadge } from '../components/common/RoleBadge';
 import { WorkspaceNav } from '../components/layout/WorkspaceNav';
 import { PushNotificationCard } from '../components/safety/PushNotificationCard';
+import { ProfilePhotoLightbox } from '../components/ui/ProfilePhotoLightbox';
 import {
   deleteProfilePhoneApi,
   getTrustedContactsApi,
@@ -61,6 +73,8 @@ export const ProfilePage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [isPhotoLightboxOpen, setIsPhotoLightboxOpen] = useState(false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -323,6 +337,7 @@ export const ProfilePage: React.FC = () => {
   };
 
   const avatarSrc = photoPreview || user?.profilePhotoUrl || null;
+  const canPreviewAvatar = Boolean(avatarSrc && failedAvatarUrl !== avatarSrc);
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -359,12 +374,24 @@ export const ProfilePage: React.FC = () => {
       <Card padding="md" className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
         <div className="flex flex-col items-center gap-2.5 flex-shrink-0">
           <div className="relative w-24 h-24 rounded-full overflow-hidden bg-[#DCEFEB] text-[#116B68] flex items-center justify-center font-semibold text-2xl border border-[#BFDCD6]">
-            {avatarSrc ? (
-              <img
-                src={avatarSrc}
-                alt={user?.fullName || 'Profile'}
-                className="w-full h-full object-cover"
-              />
+            {canPreviewAvatar && avatarSrc ? (
+              <button
+                type="button"
+                onClick={() => setIsPhotoLightboxOpen(true)}
+                aria-label="Open full profile photo"
+                title="Click to enlarge profile photo"
+                className="group relative w-full h-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#116B68]"
+              >
+                <img
+                  src={avatarSrc}
+                  alt={user?.fullName || 'Profile'}
+                  onError={() => setFailedAvatarUrl(avatarSrc)}
+                  className="w-full h-full object-cover transition-transform duration-150 group-hover:scale-105"
+                />
+                <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 flex items-center justify-center transition-colors">
+                  <Maximize2 className="w-4 h-4 text-white opacity-0 group-hover:opacity-100" />
+                </span>
+              </button>
             ) : (
               <span>{getInitials(user?.fullName)}</span>
             )}
@@ -609,11 +636,8 @@ export const ProfilePage: React.FC = () => {
           {!smsStatus?.configured && (
             <Notification
               tone="warning"
-              title="SMS Provider Not Configured"
-              message={
-                smsStatus?.reason ||
-                'Configure Twilio or India DLT MSG91 credentials in backend/.env to deliver real SMS OTP codes.'
-              }
+              title="Mobile SMS Temporarily Unavailable"
+              message="Mobile SMS verification is currently unavailable on the server. Verified email alerts remain active."
             />
           )}
 
@@ -692,6 +716,14 @@ export const ProfilePage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <ProfilePhotoLightbox
+        isOpen={isPhotoLightboxOpen}
+        imageUrl={canPreviewAvatar ? avatarSrc : null}
+        alt={user?.fullName || 'Profile photo'}
+        caption={`${user?.fullName || 'Your'} Profile Photo`}
+        onClose={() => setIsPhotoLightboxOpen(false)}
+      />
       </div>
     </div>
   );
