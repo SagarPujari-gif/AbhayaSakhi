@@ -56,14 +56,14 @@ export const Modal: React.FC<ModalProps> = ({
           <div className="flex items-center gap-2.5">
             {icon}
             <div>
-              <h3 className="text-base font-semibold text-[#202B2B]">{title}</h3>
-              {subtitle && <p className="text-xs text-[#697575] mt-0.5">{subtitle}</p>}
+              <h3 className="text-base font-semibold text-[#242B2A]">{title}</h3>
+              {subtitle && <p className="text-xs text-[#5E6866] mt-0.5">{subtitle}</p>}
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-md text-[#697575] hover:text-[#202B2B] hover:bg-[#F6F8F8]"
+            className="p-1 rounded-md text-[#5E6866] hover:text-[#242B2A] hover:bg-[#FAF8F3]"
             aria-label="Close modal"
           >
             <X className="w-5 h-5" />

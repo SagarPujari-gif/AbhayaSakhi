@@ -75,7 +75,7 @@ export const Navbar: React.FC = () => {
 
           {/* Centre: Core Landing & Route Navigation */}
           <nav
-            className="hidden lg:flex items-center gap-1 text-sm font-medium text-[#697575]"
+            className="hidden lg:flex items-center gap-1 text-sm font-medium text-[#5E6866]"
             aria-label="Primary navigation"
           >
             {SECTION_LINKS.map((item) => (
@@ -104,7 +104,7 @@ export const Navbar: React.FC = () => {
             </NavLink>
 
             {isAuthenticated && user ? (
-              <div className="flex items-center gap-1.5 pl-2 border-l border-[#DCE3E2]">
+              <div className="flex items-center gap-1.5 pl-2 border-l border-[#E5E0D5]">
                 <NavLink to="/dashboard" className={navLinkClass}>
                   <LayoutDashboard className="w-4 h-4" />
                   <span>Dashboard</span>
@@ -117,10 +117,10 @@ export const Navbar: React.FC = () => {
                 )}
                 <Link
                   to="/profile"
-                  className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[#F6F8F8] transition-colors"
+                  className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[#FAF8F3] transition-colors"
                   title="Profile"
                 >
-                  <div className="w-7 h-7 rounded-full overflow-hidden bg-[#DCEFEB] text-[#116B68] flex items-center justify-center text-xs font-semibold border border-[#BFDCD6]">
+                  <div className="w-7 h-7 rounded-full overflow-hidden bg-[#E8F0EB] text-[#116B68] flex items-center justify-center text-xs font-semibold border border-[#CDE0D5]">
                     {user.profilePhotoUrl ? (
                       <img
                         src={user.profilePhotoUrl}
@@ -136,7 +136,7 @@ export const Navbar: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="p-2 rounded-lg text-[#697575] hover:text-[#B91C1C] hover:bg-[#FDF2F2] transition-colors"
+                  className="p-2 rounded-lg text-[#5E6866] hover:text-[#B91C1C] hover:bg-[#FDF2F2] transition-colors"
                   title="Sign out"
                   aria-label="Sign out"
                 >
@@ -144,10 +144,10 @@ export const Navbar: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2 pl-2 border-l border-[#DCE3E2]">
+              <div className="flex items-center gap-2 pl-2 border-l border-[#E5E0D5]">
                 <Link
                   to="/login"
-                  className="px-3.5 py-2 rounded-lg text-sm font-medium text-[#202B2B] hover:bg-[#F6F8F8] transition-colors whitespace-nowrap"
+                  className="px-3.5 py-2 rounded-lg text-sm font-medium text-[#242B2A] hover:bg-[#FAF8F3] transition-colors whitespace-nowrap"
                 >
                   Sign In
                 </Link>
@@ -165,7 +165,7 @@ export const Navbar: React.FC = () => {
           <div className="flex lg:hidden items-center gap-2">
             <Link
               to="/safety-map"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#116B68] bg-[#DCEFEB]/80 border border-[#BFDCD6]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#116B68] bg-[#E8F0EB]/80 border border-[#CDE0D5]"
             >
               <Map className="w-3.5 h-3.5" />
               <span>Map</span>
@@ -180,7 +180,7 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="p-2 rounded-lg text-[#202B2B] hover:bg-[#F6F8F8]"
+              className="p-2 rounded-lg text-[#242B2A] hover:bg-[#FAF8F3]"
               aria-expanded={isMobileMenuOpen}
               aria-label="Toggle navigation menu"
             >
@@ -192,11 +192,11 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile & Tablet Hamburger Drawer */}
       {isMobileMenuOpen && (
-        <div className="lg:hidden border-t border-[#DCE3E2] bg-white px-4 py-4 space-y-3">
+        <div className="lg:hidden border-t border-[#E5E0D5] bg-white px-4 py-4 space-y-3">
           {isAuthenticated && user && (
-            <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
+            <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full overflow-hidden bg-[#DCEFEB] text-[#116B68] flex items-center justify-center text-xs font-semibold flex-shrink-0">
+                <div className="w-8 h-8 rounded-full overflow-hidden bg-[#E8F0EB] text-[#116B68] flex items-center justify-center text-xs font-semibold flex-shrink-0">
                   {user.profilePhotoUrl ? (
                     <img
                       src={user.profilePhotoUrl}
@@ -208,8 +208,8 @@ export const Navbar: React.FC = () => {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-[#202B2B] truncate">{user.fullName}</p>
-                  <p className="text-xs text-[#697575] truncate">{user.email}</p>
+                  <p className="text-sm font-medium text-[#242B2A] truncate">{user.fullName}</p>
+                  <p className="text-xs text-[#5E6866] truncate">{user.email}</p>
                 </div>
               </div>
               <RoleBadge role={user.role} size="sm" showIcon={false} />
@@ -222,7 +222,7 @@ export const Navbar: React.FC = () => {
                 key={item.hash}
                 href={`/${item.hash}`}
                 onClick={(e) => handleSectionClick(e, item.hash)}
-                className="px-3 py-2 rounded-lg text-sm font-medium text-[#697575] hover:text-[#116B68] hover:bg-[#F6F8F8]"
+                className="px-3 py-2 rounded-lg text-sm font-medium text-[#5E6866] hover:text-[#116B68] hover:bg-[#FAF8F3]"
               >
                 {item.label}
               </a>
@@ -266,11 +266,11 @@ export const Navbar: React.FC = () => {
               <span>Sign Out</span>
             </button>
           ) : (
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#EDF2F1]">
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#EFECE4]">
               <Link
                 to="/login"
                 onClick={closeMenu}
-                className="text-center px-3 py-2.5 rounded-lg border border-[#DCE3E2] text-sm font-medium text-[#202B2B] hover:bg-[#F6F8F8]"
+                className="text-center px-3 py-2.5 rounded-lg border border-[#E5E0D5] text-sm font-medium text-[#242B2A] hover:bg-[#FAF8F3]"
               >
                 Sign In
               </Link>

@@ -75,24 +75,24 @@ export const HowItWorksSection: React.FC = () => {
             <Card key={item.step} padding="md" className="flex flex-col justify-between gap-5">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold tracking-wider text-[#116B68] bg-[#DCEFEB] px-2.5 py-1 rounded-md">
+                  <span className="text-xs font-bold tracking-wider text-[#116B68] bg-[#E8F0EB] px-2.5 py-1 rounded-md">
                     Step {item.step}
                   </span>
-                  <div className="w-9 h-9 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] flex items-center justify-center">
                     {item.icon}
                   </div>
                 </div>
-                <h3 className="text-sm sm:text-base font-semibold text-[#202B2B]">
+                <h3 className="text-sm sm:text-base font-semibold text-[#242B2A]">
                   {item.title}
                 </h3>
-                <p className="text-xs sm:text-sm text-[#697575] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#5E6866] leading-relaxed">
                   {item.description}
                 </p>
               </div>
 
               <Link
                 to={item.to}
-                className="inline-flex items-center justify-between gap-2 pt-3 border-t border-[#EDF2F1] text-xs font-semibold text-[#116B68] hover:text-[#0D5552] group"
+                className="inline-flex items-center justify-between gap-2 pt-3 border-t border-[#EFECE4] text-xs font-semibold text-[#116B68] hover:text-[#0D5552] group"
               >
                 <span>{item.ctaLabel}</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />

@@ -53,7 +53,7 @@ export const Input: React.FC<InputProps> = ({
       )}
       <div className="relative">
         {leftIcon && (
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#697575]">
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#5E6866]">
             {leftIcon}
           </div>
         )}
@@ -83,7 +83,7 @@ export const Input: React.FC<InputProps> = ({
       {error ? (
         <p className="mt-1 text-xs text-[#E65D5D]">{error}</p>
       ) : helperText ? (
-        <p className="mt-1 text-xs text-[#697575]">{helperText}</p>
+        <p className="mt-1 text-xs text-[#5E6866]">{helperText}</p>
       ) : null}
     </div>
   );

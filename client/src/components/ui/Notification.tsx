@@ -17,19 +17,19 @@ const toneConfig: Record<
   { container: string; icon: React.ReactNode }
 > = {
   success: {
-    container: 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]',
-    icon: <CheckCircle2 className="w-4 h-4 text-[#15803D] flex-shrink-0 mt-0.5" />,
+    container: 'bg-[#EFF8F3] border-[#BCE3CC] text-[#14532D]',
+    icon: <CheckCircle2 className="w-4 h-4 text-[#157347] flex-shrink-0 mt-0.5" />,
   },
   error: {
-    container: 'bg-[#FDF2F2] border-[#F5C2C2] text-[#7F1D1D]',
-    icon: <AlertCircle className="w-4 h-4 text-[#E65D5D] flex-shrink-0 mt-0.5" />,
+    container: 'bg-[#FDF4F4] border-[#F2CCCC] text-[#7F1D1D]',
+    icon: <AlertCircle className="w-4 h-4 text-[#C93B3B] flex-shrink-0 mt-0.5" />,
   },
   warning: {
-    container: 'bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]',
-    icon: <AlertTriangle className="w-4 h-4 text-[#B45309] flex-shrink-0 mt-0.5" />,
+    container: 'bg-[#FEF9EC] border-[#F6DFA2] text-[#78350F]',
+    icon: <AlertTriangle className="w-4 h-4 text-[#A16207] flex-shrink-0 mt-0.5" />,
   },
   info: {
-    container: 'bg-[#DCEFEB]/70 border-[#BFDCD6] text-[#116B68]',
+    container: 'bg-[#E8F0EB]/80 border-[#CDE0D5] text-[#123C38]',
     icon: <Info className="w-4 h-4 text-[#116B68] flex-shrink-0 mt-0.5" />,
   },
 };
@@ -46,7 +46,7 @@ export const Notification: React.FC<NotificationProps> = ({
     <div
       role={tone === 'error' ? 'alert' : 'status'}
       className={cn(
-        'p-3.5 rounded-lg border text-xs sm:text-sm flex items-start gap-2.5',
+        'p-3.5 rounded-xl border text-xs sm:text-sm flex items-start gap-2.5 shadow-2xs',
         cfg.container,
         className
       )}

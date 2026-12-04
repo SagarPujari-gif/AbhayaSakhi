@@ -100,7 +100,7 @@ export const CommunitySafetySection: React.FC = () => {
   return (
     <section
       id="community-safety"
-      className="bg-white border-b border-[#DCE3E2] py-14 sm:py-20"
+      className="bg-white border-b border-[#E5E0D5] py-14 sm:py-20"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
@@ -110,10 +110,10 @@ export const CommunitySafetySection: React.FC = () => {
               <StatusBadge tone="primary" size="md">
                 Community Safety
               </StatusBadge>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#202B2B]">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#242B2A]">
                 Community safety intelligence with clear moderation boundaries.
               </h2>
-              <p className="text-sm sm:text-base text-[#697575] leading-relaxed">
+              <p className="text-sm sm:text-base text-[#5E6866] leading-relaxed">
                 Explore how public infrastructure hazards are categorized, reviewed, and distinguished between newly reported concerns and verified findings.
               </p>
             </div>
@@ -122,13 +122,13 @@ export const CommunitySafetySection: React.FC = () => {
               {workflowItems.map((item) => (
                 <div
                   key={item.title}
-                  className="p-4 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] space-y-2"
+                  className="p-4 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] space-y-2"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-white border border-[#DCE3E2] flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-lg bg-white border border-[#E5E0D5] flex items-center justify-center">
                     {item.icon}
                   </div>
-                  <h3 className="text-sm font-semibold text-[#202B2B]">{item.title}</h3>
-                  <p className="text-xs text-[#697575] leading-relaxed">{item.description}</p>
+                  <h3 className="text-sm font-semibold text-[#242B2A]">{item.title}</h3>
+                  <p className="text-xs text-[#5E6866] leading-relaxed">{item.description}</p>
                 </div>
               ))}
             </div>
@@ -143,7 +143,7 @@ export const CommunitySafetySection: React.FC = () => {
               </Link>
               <Link
                 to="/safety-map?view=report"
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-lg bg-[#DCEFEB]/65 border border-[#BFDCD6] text-[#116B68] text-sm font-semibold hover:bg-[#DCEFEB] transition-colors"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-lg bg-[#E8F0EB]/65 border border-[#CDE0D5] text-[#116B68] text-sm font-semibold hover:bg-[#E8F0EB] transition-colors"
               >
                 <MessageSquarePlus className="w-4 h-4" />
                 <span>Report a Concern</span>
@@ -154,12 +154,12 @@ export const CommunitySafetySection: React.FC = () => {
           {/* Right Column: Interactive Category & Status Preview */}
           <div className="lg:col-span-6">
             <Card padding="md" tone="subtle" className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#DCE3E2]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E5E0D5]">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#202B2B]">
+                  <h3 className="text-sm font-semibold text-[#242B2A]">
                     Community Safety Map Preview
                   </h3>
-                  <p className="text-xs text-[#697575]">
+                  <p className="text-xs text-[#5E6866]">
                     Filter sample categories below before opening the full Safety Map workspace
                   </p>
                 </div>
@@ -181,7 +181,7 @@ export const CommunitySafetySection: React.FC = () => {
                       className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
                         isActive
                           ? 'bg-[#116B68] text-white'
-                          : 'bg-white border border-[#DCE3E2] text-[#202B2B] hover:border-[#116B68] hover:text-[#116B68]'
+                          : 'bg-white border border-[#E5E0D5] text-[#242B2A] hover:border-[#116B68] hover:text-[#116B68]'
                       }`}
                     >
                       {cat.label}
@@ -191,12 +191,12 @@ export const CommunitySafetySection: React.FC = () => {
               </div>
 
               {/* Illustrative Map Canvas */}
-              <div className="relative min-h-64 rounded-lg bg-white border border-[#DCE3E2] overflow-hidden p-4 flex flex-col justify-between gap-4">
+              <div className="relative min-h-64 rounded-lg bg-white border border-[#E5E0D5] overflow-hidden p-4 flex flex-col justify-between gap-4">
                 <div
                   className="absolute inset-0 opacity-45 pointer-events-none"
                   style={{
                     backgroundImage:
-                      'linear-gradient(to right, #DCE3E2 1px, transparent 1px), linear-gradient(to bottom, #DCE3E2 1px, transparent 1px)',
+                      'linear-gradient(to right, #E5E0D5 1px, transparent 1px), linear-gradient(to bottom, #E5E0D5 1px, transparent 1px)',
                     backgroundSize: '36px 36px',
                   }}
                 />
@@ -207,7 +207,7 @@ export const CommunitySafetySection: React.FC = () => {
                     <MapPin className="w-3 h-3" />
                     <span>Sample: Reported Concern (Unverified)</span>
                   </div>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#DCEFEB] border border-[#BFDCD6] text-[11px] font-medium text-[#116B68]">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#E8F0EB] border border-[#CDE0D5] text-[11px] font-medium text-[#116B68]">
                     <ShieldCheck className="w-3 h-3" />
                     <span>Sample: Verified Finding</span>
                   </div>
@@ -222,24 +222,24 @@ export const CommunitySafetySection: React.FC = () => {
                   {visibleSamples.map((sample) => (
                     <div
                       key={sample.id}
-                      className="p-3 rounded-lg bg-white/95 border border-[#DCE3E2] space-y-1"
+                      className="p-3 rounded-lg bg-white/95 border border-[#E5E0D5] space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#202B2B]">
+                        <span className="text-xs font-semibold text-[#242B2A]">
                           {sample.title}
                         </span>
                         <StatusBadge tone={sample.statusTone} size="sm">
                           {sample.statusLabel}
                         </StatusBadge>
                       </div>
-                      <p className="text-[11px] text-[#697575]">{sample.note}</p>
+                      <p className="text-[11px] text-[#5E6866]">{sample.note}</p>
                     </div>
                   ))}
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <span className="text-xs text-[#697575]">
+                <span className="text-xs text-[#5E6866]">
                   Live personal coordinates are never plotted. Concern database persistence is pending.
                 </span>
                 <Link

@@ -110,9 +110,9 @@ export const HeroSection: React.FC = () => {
               {/* Journey & SOS Row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Journey Status Preview */}
-                <div className="bg-white border border-[#DCE3E2] rounded-lg p-3.5 space-y-2.5">
+                <div className="bg-white border border-[#E5E0D5] rounded-lg p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#202B2B]">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#242B2A]">
                       <Clock className="w-3.5 h-3.5 text-[#116B68]" />
                       Journey Monitor
                     </span>
@@ -121,10 +121,10 @@ export const HeroSection: React.FC = () => {
                     </StatusBadge>
                   </div>
                   <div className="space-y-1 text-xs">
-                    <p className="font-medium text-[#202B2B]">Planned Evening Transit</p>
-                    <p className="text-[#697575]">Check-in cadence: Every 15 min</p>
+                    <p className="font-medium text-[#242B2A]">Planned Evening Transit</p>
+                    <p className="text-[#5E6866]">Check-in cadence: Every 15 min</p>
                   </div>
-                  <div className="h-1.5 w-full rounded-full bg-[#DCEFEB] overflow-hidden">
+                  <div className="h-1.5 w-full rounded-full bg-[#E8F0EB] overflow-hidden">
                     <div className="h-full w-2/3 rounded-full bg-[#116B68]" />
                   </div>
                 </div>
@@ -132,7 +132,7 @@ export const HeroSection: React.FC = () => {
                 {/* SOS Buffer Concept Preview */}
                 <div className="bg-white border border-[#F5C2C2] rounded-lg p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#202B2B]">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#242B2A]">
                       <Bell className="w-3.5 h-3.5 text-[#E65D5D]" />
                       SOS Safeguard
                     </span>
@@ -140,7 +140,7 @@ export const HeroSection: React.FC = () => {
                       Buffered
                     </StatusBadge>
                   </div>
-                  <p className="text-xs text-[#697575]">
+                  <p className="text-xs text-[#5E6866]">
                     Confirmation countdown helps prevent accidental triggers before alerting contacts.
                   </p>
                   <div className="flex items-center justify-between text-[11px] font-medium text-[#B91C1C] bg-[#FDF2F2] px-2.5 py-1.5 rounded-md">
@@ -151,24 +151,24 @@ export const HeroSection: React.FC = () => {
               </div>
 
               {/* Trusted Contacts Concept */}
-              <div className="bg-white border border-[#DCE3E2] rounded-lg p-3.5 space-y-2.5">
+              <div className="bg-white border border-[#E5E0D5] rounded-lg p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#202B2B]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#242B2A]">
                     <Users className="w-3.5 h-3.5 text-[#116B68]" />
                     Trusted Contact Circle (Sample Layout)
                   </span>
-                  <span className="text-[11px] text-[#697575]">User-Controlled</span>
+                  <span className="text-[11px] text-[#5E6866]">User-Controlled</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div className="flex items-center justify-between p-2 rounded-md bg-[#F6F8F8] border border-[#DCE3E2] text-xs">
-                    <span className="font-medium text-[#202B2B]">Primary Companion</span>
+                  <div className="flex items-center justify-between p-2 rounded-md bg-[#FAF8F3] border border-[#E5E0D5] text-xs">
+                    <span className="font-medium text-[#242B2A]">Primary Companion</span>
                     <span className="inline-flex items-center gap-1 text-[11px] text-[#15803D] font-medium">
                       <CheckCircle2 className="w-3 h-3" />
                       Opted In
                     </span>
                   </div>
-                  <div className="flex items-center justify-between p-2 rounded-md bg-[#F6F8F8] border border-[#DCE3E2] text-xs">
-                    <span className="font-medium text-[#202B2B]">Family Contact</span>
+                  <div className="flex items-center justify-between p-2 rounded-md bg-[#FAF8F3] border border-[#E5E0D5] text-xs">
+                    <span className="font-medium text-[#242B2A]">Family Contact</span>
                     <span className="inline-flex items-center gap-1 text-[11px] text-[#116B68] font-medium">
                       <CheckCircle2 className="w-3 h-3" />
                       Ready
@@ -178,20 +178,20 @@ export const HeroSection: React.FC = () => {
               </div>
 
               {/* Community Safety Map Mini Preview */}
-              <div className="bg-white border border-[#DCE3E2] rounded-lg p-3.5 space-y-2.5">
+              <div className="bg-white border border-[#E5E0D5] rounded-lg p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#202B2B]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#242B2A]">
                     <MapPin className="w-3.5 h-3.5 text-[#116B68]" />
                     Community Safety Map Preview
                   </span>
-                  <span className="text-[11px] text-[#697575]">Illustrative Categories</span>
+                  <span className="text-[11px] text-[#5E6866]">Illustrative Categories</span>
                 </div>
-                <div className="relative h-20 rounded-md bg-[#F6F8F8] border border-[#DCE3E2] overflow-hidden flex items-center justify-between px-4">
+                <div className="relative h-20 rounded-md bg-[#FAF8F3] border border-[#E5E0D5] overflow-hidden flex items-center justify-between px-4">
                   <div className="flex flex-wrap gap-2">
-                    <span className="text-[11px] px-2 py-0.5 rounded bg-white border border-[#DCE3E2] text-[#202B2B] font-medium">
+                    <span className="text-[11px] px-2 py-0.5 rounded bg-white border border-[#E5E0D5] text-[#242B2A] font-medium">
                       Streetlight Outage
                     </span>
-                    <span className="text-[11px] px-2 py-0.5 rounded bg-[#DCEFEB] border border-[#BFDCD6] text-[#116B68] font-medium">
+                    <span className="text-[11px] px-2 py-0.5 rounded bg-[#E8F0EB] border border-[#CDE0D5] text-[#116B68] font-medium">
                       Moderated Review
                     </span>
                     <span className="text-[11px] px-2 py-0.5 rounded bg-[#FDF2F2] border border-[#F5C2C2] text-[#B91C1C] font-medium">
@@ -207,7 +207,7 @@ export const HeroSection: React.FC = () => {
                 </div>
               </div>
 
-              <p className="text-[11px] text-[#697575]">
+              <p className="text-[11px] text-[#5E6866]">
                 Interface preview shown for architectural illustration only — not live telemetry or real incident data.
               </p>
             </div>

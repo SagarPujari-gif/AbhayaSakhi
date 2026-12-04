@@ -58,7 +58,7 @@ export const PrivacySection: React.FC = () => {
   return (
     <section
       id="privacy"
-      className="bg-[#F6F8F8] border-b border-[#DCE3E2] py-14 sm:py-20"
+      className="bg-[#FAF8F3] border-b border-[#E5E0D5] py-14 sm:py-20"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -66,10 +66,10 @@ export const PrivacySection: React.FC = () => {
             <StatusBadge tone="primary" size="md">
               Privacy &amp; Trust
             </StatusBadge>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#202B2B]">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#242B2A]">
               Built around consent, boundaries, and personal control.
             </h2>
-            <p className="text-sm sm:text-base text-[#697575] leading-relaxed">
+            <p className="text-sm sm:text-base text-[#5E6866] leading-relaxed">
               Safety tools should respect your autonomy as carefully as your journey. While no software can promise absolute security, AbhayaSakhi keeps control in your hands.
             </p>
           </div>
@@ -84,7 +84,7 @@ export const PrivacySection: React.FC = () => {
             </Link>
             <Link
               to={isAuthenticated ? '/profile' : '/login'}
-              className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-lg bg-white border border-[#DCE3E2] text-[#202B2B] text-sm font-medium hover:bg-[#EDF2F1] transition-colors"
+              className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-lg bg-white border border-[#E5E0D5] text-[#242B2A] text-sm font-medium hover:bg-[#EFECE4] transition-colors"
             >
               <SlidersHorizontal className="w-4 h-4 text-[#116B68]" />
               <span>{isAuthenticated ? 'Manage Account Settings' : 'Sign In for Settings'}</span>
@@ -95,13 +95,13 @@ export const PrivacySection: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {privacyCommitments.map((item) => (
             <Card key={item.title} padding="md" className="space-y-3">
-              <div className="w-9 h-9 rounded-lg bg-[#DCEFEB]/80 flex items-center justify-center">
+              <div className="w-9 h-9 rounded-lg bg-[#E8F0EB]/80 flex items-center justify-center">
                 {item.icon}
               </div>
-              <h3 className="text-sm sm:text-base font-semibold text-[#202B2B]">
+              <h3 className="text-sm sm:text-base font-semibold text-[#242B2A]">
                 {item.title}
               </h3>
-              <p className="text-xs sm:text-sm text-[#697575] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#5E6866] leading-relaxed">
                 {item.description}
               </p>
             </Card>

@@ -43,17 +43,17 @@ export const ProfilePhotoLightbox: React.FC<ProfilePhotoLightboxProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative max-w-lg w-full bg-white rounded-2xl shadow-2xl border border-[#DCE3E2] overflow-hidden"
+        className="relative max-w-lg w-full bg-white rounded-2xl shadow-2xl border border-[#E5E0D5] overflow-hidden"
       >
-        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#EDF2F1]">
-          <span className="text-sm font-semibold text-[#202B2B] truncate">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#EFECE4]">
+          <span className="text-sm font-semibold text-[#242B2A] truncate">
             {caption || alt}
           </span>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close photo preview"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DCE3E2] text-xs font-semibold text-[#202B2B] hover:bg-[#F6F8F8]"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E5E0D5] text-xs font-semibold text-[#242B2A] hover:bg-[#FAF8F3]"
           >
             <X className="w-4 h-4" />
             <span>Close</span>

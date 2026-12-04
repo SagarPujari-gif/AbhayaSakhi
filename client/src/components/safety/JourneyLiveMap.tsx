@@ -240,11 +240,11 @@ export const JourneyLiveMap: React.FC<JourneyLiveMapProps> = ({
       <div
         className={`${
           compact ? 'h-56' : 'h-80'
-        } rounded-xl border border-[#DCE3E2] bg-[#F6F8F8] flex flex-col items-center justify-center text-center p-6 space-y-2`}
+        } rounded-xl border border-[#E5E0D5] bg-[#FAF8F3] flex flex-col items-center justify-center text-center p-6 space-y-2`}
       >
-        <MapPinOff className="w-8 h-8 text-[#697575]" />
-        <p className="text-xs sm:text-sm font-semibold text-[#202B2B]">{emptyLabel}</p>
-        <p className="text-[11px] text-[#697575] max-w-sm">
+        <MapPinOff className="w-8 h-8 text-[#5E6866]" />
+        <p className="text-xs sm:text-sm font-semibold text-[#242B2A]">{emptyLabel}</p>
+        <p className="text-[11px] text-[#5E6866] max-w-sm">
           Coordinates render only when browser location permission and active sharing consent are granted.
         </p>
       </div>
@@ -296,19 +296,19 @@ export const JourneyLiveMap: React.FC<JourneyLiveMapProps> = ({
               className={`px-2.5 py-1 rounded-full bg-white/95 border text-[11px] font-medium shadow-sm ${
                 isCoarseAccuracy
                   ? 'border-[#FDE68A] text-[#B45309]'
-                  : 'border-[#DCE3E2] text-[#202B2B]'
+                  : 'border-[#E5E0D5] text-[#242B2A]'
               }`}
             >
               {accuracyMeters ? `±${Math.round(accuracyMeters)}m GPS` : 'GPS active'}
             </span>
 
             {typeof heading === 'number' && Number.isFinite(heading) && !stale && (
-              <span className="px-2.5 py-1 rounded-full bg-white/95 border border-[#DCE3E2] text-[11px] font-medium text-[#0F766E] shadow-sm">
+              <span className="px-2.5 py-1 rounded-full bg-white/95 border border-[#E5E0D5] text-[11px] font-medium text-[#0F766E] shadow-sm">
                 Heading {Math.round(heading)}° ({formatCompassDirection(heading)})
               </span>
             )}
 
-            <span className="px-2.5 py-1 rounded-full bg-white/95 border border-[#DCE3E2] text-[11px] text-[#697575] shadow-sm">
+            <span className="px-2.5 py-1 rounded-full bg-white/95 border border-[#E5E0D5] text-[11px] text-[#5E6866] shadow-sm">
               {formatRelativeAge(updatedAt, nowMs)}
             </span>
           </>
@@ -328,7 +328,7 @@ export const JourneyLiveMap: React.FC<JourneyLiveMapProps> = ({
       />
 
       {/* Crisp Footer Summary & Optional GPS Diagnostics Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#697575] px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5E6866] px-1">
         <span>
           {points.length} GPS point{points.length === 1 ? '' : 's'} &bull;{' '}
           {followMode ? 'Follow: ON' : 'Manual explore'} &bull;{' '}
@@ -358,22 +358,22 @@ export const JourneyLiveMap: React.FC<JourneyLiveMapProps> = ({
       </div>
 
       {showDiagnostics && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] text-[11px] text-[#202B2B]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] text-[11px] text-[#242B2A]">
           <div>
-            <span className="text-[#697575] block">Coordinates</span>
+            <span className="text-[#5E6866] block">Coordinates</span>
             <span className="font-mono font-semibold">
               {lat.toFixed(6)}, {lng.toFixed(6)}
             </span>
           </div>
           <div>
-            <span className="text-[#697575] block">Reported Accuracy</span>
+            <span className="text-[#5E6866] block">Reported Accuracy</span>
             <span className={`font-semibold ${isCoarseAccuracy ? 'text-[#B45309]' : ''}`}>
               {accuracyMeters ? `±${Math.round(accuracyMeters)}m` : 'Not reported'}
               {isCoarseAccuracy ? ' (coarse IP/Wi-Fi)' : ''}
             </span>
           </div>
           <div>
-            <span className="text-[#697575] block">Heading</span>
+            <span className="text-[#5E6866] block">Heading</span>
             <span className="font-semibold">
               {typeof heading === 'number' && Number.isFinite(heading)
                 ? `${Math.round(heading)}° (${formatCompassDirection(heading)})`
@@ -381,7 +381,7 @@ export const JourneyLiveMap: React.FC<JourneyLiveMapProps> = ({
             </span>
           </div>
           <div>
-            <span className="text-[#697575] block">Signal &amp; Renderer</span>
+            <span className="text-[#5E6866] block">Signal &amp; Renderer</span>
             <span className="font-semibold">
               {gpsWatcherStatus || sharingState} ({stale ? 'Stale' : 'Fresh'}) &bull; {providerLabel}
             </span>

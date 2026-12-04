@@ -43,14 +43,14 @@ export const FeaturesSection: React.FC = () => {
                   <div className="w-10 h-10 rounded-lg bg-[#FDF2F2] border border-[#F5C2C2] flex items-center justify-center">
                     <Bell className="w-5 h-5 text-[#E65D5D]" />
                   </div>
-                  <h3 className="text-lg font-semibold text-[#202B2B]">Emergency SOS</h3>
+                  <h3 className="text-lg font-semibold text-[#242B2A]">Emergency SOS</h3>
                 </div>
                 <StatusBadge tone="emergency" size="sm">
                   Prototype UI
                 </StatusBadge>
               </div>
 
-              <ul className="space-y-2 text-sm text-[#697575]">
+              <ul className="space-y-2 text-sm text-[#5E6866]">
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#116B68] mt-0.5 flex-shrink-0" />
                   <span>5-second confirmation countdown buffer prevents accidental panic triggers</span>
@@ -67,12 +67,12 @@ export const FeaturesSection: React.FC = () => {
             </div>
 
             <div className="space-y-3">
-              <div className="rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] p-3.5 flex items-center justify-between gap-3">
+              <div className="rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] p-3.5 flex items-center justify-between gap-3">
                 <div className="space-y-0.5">
-                  <span className="text-[11px] font-medium text-[#697575]">
+                  <span className="text-[11px] font-medium text-[#5E6866]">
                     Confirmation Buffer Flow
                   </span>
-                  <p className="text-xs font-semibold text-[#202B2B]">
+                  <p className="text-xs font-semibold text-[#242B2A]">
                     Open SOS &rarr; 5s Countdown &rarr; Cancel or Dial 112
                   </p>
                 </div>
@@ -104,17 +104,17 @@ export const FeaturesSection: React.FC = () => {
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="inline-flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-lg bg-[#DCEFEB] border border-[#BFDCD6] flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-lg bg-[#E8F0EB] border border-[#CDE0D5] flex items-center justify-center">
                     <Navigation className="w-5 h-5 text-[#116B68]" />
                   </div>
-                  <h3 className="text-lg font-semibold text-[#202B2B]">Journey Guardian</h3>
+                  <h3 className="text-lg font-semibold text-[#242B2A]">Journey Guardian</h3>
                 </div>
                 <StatusBadge tone="primary" size="sm">
                   Local Timer
                 </StatusBadge>
               </div>
 
-              <ul className="space-y-2 text-sm text-[#697575]">
+              <ul className="space-y-2 text-sm text-[#5E6866]">
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#116B68] mt-0.5 flex-shrink-0" />
                   <span>Set a destination label and 10-, 15-, or 30-minute check-in reminder interval</span>
@@ -131,14 +131,14 @@ export const FeaturesSection: React.FC = () => {
             </div>
 
             <div className="space-y-3">
-              <div className="rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] p-3.5 flex items-center justify-between gap-3">
+              <div className="rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] p-3.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <Clock className="w-4 h-4 text-[#116B68] flex-shrink-0" />
                   <div>
-                    <span className="text-[11px] font-medium text-[#697575] block">
+                    <span className="text-[11px] font-medium text-[#5E6866] block">
                       Device Check-In Workflow
                     </span>
-                    <p className="text-xs font-semibold text-[#202B2B]">
+                    <p className="text-xs font-semibold text-[#242B2A]">
                       Set Interval &rarr; Timed Reminder &rarr; Check In Safe
                     </p>
                   </div>
@@ -167,10 +167,10 @@ export const FeaturesSection: React.FC = () => {
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="inline-flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-lg bg-[#DCEFEB] border border-[#BFDCD6] flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-lg bg-[#E8F0EB] border border-[#CDE0D5] flex items-center justify-center">
                     <Map className="w-5 h-5 text-[#116B68]" />
                   </div>
-                  <h3 className="text-lg font-semibold text-[#202B2B]">
+                  <h3 className="text-lg font-semibold text-[#242B2A]">
                     Community Safety Intelligence
                   </h3>
                 </div>
@@ -179,7 +179,7 @@ export const FeaturesSection: React.FC = () => {
                 </StatusBadge>
               </div>
 
-              <ul className="space-y-2 text-sm text-[#697575]">
+              <ul className="space-y-2 text-sm text-[#5E6866]">
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#116B68] mt-0.5 flex-shrink-0" />
                   <span>Browse real OpenStreetMap safety concerns filtered by category, time window, and area search</span>
@@ -196,7 +196,7 @@ export const FeaturesSection: React.FC = () => {
             </div>
 
             <div className="space-y-3">
-              <div className="rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] p-3.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-1.5">
                   <StatusBadge tone="warning" size="sm">
                     Reported
@@ -208,12 +208,12 @@ export const FeaturesSection: React.FC = () => {
                     Verified Finding
                   </StatusBadge>
                 </div>
-                <span className="text-[11px] text-[#697575]">Transparent Status Model</span>
+                <span className="text-[11px] text-[#5E6866]">Transparent Status Model</span>
               </div>
 
               <Link
                 to="/safety-map"
-                className="w-full inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-lg bg-[#DCEFEB]/70 border border-[#BFDCD6] text-[#116B68] text-sm font-semibold hover:bg-[#DCEFEB] transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-lg bg-[#E8F0EB]/70 border border-[#CDE0D5] text-[#116B68] text-sm font-semibold hover:bg-[#E8F0EB] transition-colors"
               >
                 <span>Open Community Safety Map</span>
                 <ArrowRight className="w-4 h-4" />
@@ -226,10 +226,10 @@ export const FeaturesSection: React.FC = () => {
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="inline-flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-lg bg-[#DCEFEB] border border-[#BFDCD6] flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-lg bg-[#E8F0EB] border border-[#CDE0D5] flex items-center justify-center">
                     <Building2 className="w-5 h-5 text-[#116B68]" />
                   </div>
-                  <h3 className="text-lg font-semibold text-[#202B2B]">
+                  <h3 className="text-lg font-semibold text-[#242B2A]">
                     Safety Infrastructure Accountability
                   </h3>
                 </div>
@@ -238,7 +238,7 @@ export const FeaturesSection: React.FC = () => {
                 </StatusBadge>
               </div>
 
-              <ul className="space-y-2 text-sm text-[#697575]">
+              <ul className="space-y-2 text-sm text-[#5E6866]">
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#116B68] mt-0.5 flex-shrink-0" />
                   <span>Pin-drop reporting for broken streetlights, unsafe bus shelters, and damaged footpaths</span>
@@ -255,24 +255,24 @@ export const FeaturesSection: React.FC = () => {
             </div>
 
             <div className="space-y-3">
-              <div className="rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] p-3 grid grid-cols-3 gap-2 text-center text-[11px] font-medium text-[#202B2B]">
+              <div className="rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] p-3 grid grid-cols-3 gap-2 text-center text-[11px] font-medium text-[#242B2A]">
                 <Link
                   to="/safety-map?category=STREETLIGHT"
-                  className="flex items-center justify-center gap-1 bg-white border border-[#DCE3E2] rounded py-1.5 px-2 hover:border-[#116B68] hover:text-[#116B68] transition-colors"
+                  className="flex items-center justify-center gap-1 bg-white border border-[#E5E0D5] rounded py-1.5 px-2 hover:border-[#116B68] hover:text-[#116B68] transition-colors"
                 >
                   <LightbulbOff className="w-3.5 h-3.5 text-[#116B68]" />
                   <span>Lighting</span>
                 </Link>
                 <Link
                   to="/safety-map?category=BUS_STOP"
-                  className="flex items-center justify-center gap-1 bg-white border border-[#DCE3E2] rounded py-1.5 px-2 hover:border-[#116B68] hover:text-[#116B68] transition-colors"
+                  className="flex items-center justify-center gap-1 bg-white border border-[#E5E0D5] rounded py-1.5 px-2 hover:border-[#116B68] hover:text-[#116B68] transition-colors"
                 >
                   <Bus className="w-3.5 h-3.5 text-[#116B68]" />
                   <span>Bus Stops</span>
                 </Link>
                 <Link
                   to="/safety-map?category=PATHWAY"
-                  className="flex items-center justify-center gap-1 bg-white border border-[#DCE3E2] rounded py-1.5 px-2 hover:border-[#116B68] hover:text-[#116B68] transition-colors"
+                  className="flex items-center justify-center gap-1 bg-white border border-[#E5E0D5] rounded py-1.5 px-2 hover:border-[#116B68] hover:text-[#116B68] transition-colors"
                 >
                   <Footprints className="w-3.5 h-3.5 text-[#116B68]" />
                   <span>Footpaths</span>
@@ -281,7 +281,7 @@ export const FeaturesSection: React.FC = () => {
 
               <Link
                 to="/safety-map?view=report"
-                className="w-full inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-lg border border-[#DCE3E2] bg-white text-[#202B2B] text-sm font-semibold hover:bg-[#F6F8F8] transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-lg border border-[#E5E0D5] bg-white text-[#242B2A] text-sm font-semibold hover:bg-[#FAF8F3] transition-colors"
               >
                 <span>Explore Hazard Reporting Flow</span>
                 <ArrowRight className="w-4 h-4" />

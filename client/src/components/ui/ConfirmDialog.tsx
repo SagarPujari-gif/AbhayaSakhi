@@ -34,9 +34,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   return (
     <Modal isOpen={isOpen} onClose={onCancel} title={title} icon={icon}>
       <div className="space-y-4">
-        <p className="text-sm text-[#697575] leading-relaxed">{description}</p>
+        <p className="text-sm text-[#5E6866] leading-relaxed">{description}</p>
         {children}
-        <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2 pt-3 border-t border-[#EDF2F1]">
+        <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2 pt-3 border-t border-[#EFECE4]">
           <Button
             type="button"
             variant="outline"

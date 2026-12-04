@@ -5,7 +5,7 @@ export const EmergencyNoticeSection: React.FC = () => {
   return (
     <section
       aria-label="Official Indian emergency information"
-      className="bg-white border-b border-[#DCE3E2] py-10"
+      className="bg-white border-b border-[#E5E0D5] py-10"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="rounded-xl bg-[#FDF2F2] border border-[#F5C2C2] p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -14,10 +14,10 @@ export const EmergencyNoticeSection: React.FC = () => {
               <AlertCircle className="w-5 h-5" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-base sm:text-lg font-bold text-[#202B2B]">
+              <h2 className="text-base sm:text-lg font-bold text-[#242B2A]">
                 In immediate danger, always contact official emergency services first.
               </h2>
-              <p className="text-xs sm:text-sm text-[#697575] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#5E6866] leading-relaxed">
                 AbhayaSakhi is a personal companion and civic reporting platform. It does not replace police, ambulance, or government emergency response teams, and clicking emergency links on this page dials your device directly rather than sending an automated backend dispatch.
               </p>
             </div>

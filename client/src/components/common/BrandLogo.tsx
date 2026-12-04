@@ -41,11 +41,11 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
             strokeWidth="1.8"
             strokeLinejoin="round"
           />
-          <circle cx="10" cy="10.25" r="1.4" fill="#DCEFEB" />
+          <circle cx="10" cy="10.25" r="1.4" fill="#E8F0EB" />
           <circle cx="14.2" cy="10.85" r="1.15" fill="#E65D5D" />
           <path
             d="M7.8 15.1C8.35 13.55 9.6 12.8 10.9 12.8C12.1 12.8 13.1 13.4 13.65 14.55"
-            stroke="#DCEFEB"
+            stroke="#E8F0EB"
             strokeWidth="1.6"
             strokeLinecap="round"
           />
@@ -59,11 +59,11 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       </div>
 
       <div className="leading-tight">
-        <span className={cn('font-bold tracking-tight text-[#202B2B]', textSize)}>
+        <span className={cn('font-bold tracking-tight text-[#242B2A]', textSize)}>
           Abhaya<span className="text-[#116B68]">Sakhi</span>
         </span>
         {showTagline && (
-          <p className="text-[11px] text-[#697575] hidden sm:block">
+          <p className="text-[11px] text-[#5E6866] hidden sm:block">
             Safer journeys. Stronger communities.
           </p>
         )}

@@ -67,13 +67,13 @@ export const HelperVerificationQueueCard: React.FC<HelperVerificationQueueCardPr
   };
 
   return (
-    <Card padding="lg" className="space-y-4 border border-[#DCE3E2]">
-      <CardHeader className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EDF2F1]">
+    <Card padding="lg" className="space-y-4 border border-[#E5E0D5]">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EFECE4]">
         <div className="flex items-center gap-2">
           <UserCheck className="w-5 h-5 text-[#116B68]" />
           <div>
             <CardTitle>Helper Verification Queue (Admin &amp; Moderator)</CardTitle>
-            <p className="text-xs text-[#697575]">
+            <p className="text-xs text-[#5E6866]">
               Review opted-in nearby helper applications before they can switch to AVAILABLE or view redacted 1 km requests. Standby coordinates stay hidden.
             </p>
           </div>
@@ -108,7 +108,7 @@ export const HelperVerificationQueueCard: React.FC<HelperVerificationQueueCardPr
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
               statusFilter === tab
                 ? 'bg-[#116B68] text-white border-[#116B68]'
-                : 'bg-[#F6F8F8] text-[#202B2B] border-[#DCE3E2] hover:bg-[#EDF2F1]'
+                : 'bg-[#FAF8F3] text-[#242B2A] border-[#E5E0D5] hover:bg-[#EFECE4]'
             }`}
           >
             {tab === 'ALL' ? 'All Applications' : tab}
@@ -117,10 +117,10 @@ export const HelperVerificationQueueCard: React.FC<HelperVerificationQueueCardPr
       </div>
 
       {isLoading ? (
-        <p className="text-xs text-[#697575] py-4">Loading helper verification queue...</p>
+        <p className="text-xs text-[#5E6866] py-4">Loading helper verification queue...</p>
       ) : applications.length === 0 ? (
         <EmptyState
-          icon={<UserCheck className="w-5 h-5 text-[#697575]" />}
+          icon={<UserCheck className="w-5 h-5 text-[#5E6866]" />}
           title="No matching helper applications"
           description="Voluntary helper participation requests will appear here for verification review."
         />
@@ -131,12 +131,12 @@ export const HelperVerificationQueueCard: React.FC<HelperVerificationQueueCardPr
             return (
               <div
                 key={app.userId}
-                className="p-3.5 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] space-y-2.5 text-xs"
+                className="p-3.5 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] space-y-2.5 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="font-bold text-[#202B2B] text-sm">{app.fullName}</span>
-                    <span className="text-[#697575] ml-2">{app.email}</span>
+                    <span className="font-bold text-[#242B2A] text-sm">{app.fullName}</span>
+                    <span className="text-[#5E6866] ml-2">{app.email}</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     <StatusBadge
@@ -182,7 +182,7 @@ export const HelperVerificationQueueCard: React.FC<HelperVerificationQueueCardPr
                 </div>
 
                 {app.reviewNote && (
-                  <p className="text-[11px] text-[#334155] bg-white px-2.5 py-1.5 rounded border border-[#DCE3E2]">
+                  <p className="text-[11px] text-[#334155] bg-white px-2.5 py-1.5 rounded border border-[#E5E0D5]">
                     Note: {app.reviewNote}
                   </p>
                 )}
@@ -196,7 +196,7 @@ export const HelperVerificationQueueCard: React.FC<HelperVerificationQueueCardPr
                     }
                     placeholder="Optional verification note (visible in audit history)"
                     maxLength={300}
-                    className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#DCE3E2] bg-white text-xs text-[#202B2B]"
+                    className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#E5E0D5] bg-white text-xs text-[#242B2A]"
                   />
                   <div className="flex flex-wrap gap-2">
                     <Button

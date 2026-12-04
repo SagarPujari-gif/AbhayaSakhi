@@ -235,7 +235,7 @@ export const PushNotificationCard: React.FC<PushNotificationCardProps> = ({
         />
       )}
 
-      <p className="text-xs text-[#697575] leading-relaxed">
+      <p className="text-xs text-[#5E6866] leading-relaxed">
         Receive Emergency SOS push alerts when this browser stays running or connectivity returns.
         Push acceptance by a browser service does not prove a recipient saw or heard the alert, and
         powered-off devices cannot ring until connectivity returns.
@@ -333,7 +333,7 @@ export const PushNotificationCard: React.FC<PushNotificationCardProps> = ({
         )}
 
         {!isTokenMode && subscriptions.length > 0 && (
-          <span className="text-xs text-[#697575]">
+          <span className="text-xs text-[#5E6866]">
             Active registered devices: <strong>{subscriptions.length}</strong>
           </span>
         )}

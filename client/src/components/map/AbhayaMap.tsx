@@ -404,7 +404,7 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`abhaya-map-root relative w-full overflow-hidden rounded-xl border border-[#DCE3E2] bg-[#EDF2F1] ${
+      className={`abhaya-map-root relative w-full overflow-hidden rounded-xl border border-[#E5E0D5] bg-[#EFECE4] ${
         isFullscreen ? 'flex-1 min-h-0' : heightClassName
       }`}
     >
@@ -419,7 +419,7 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
 
       {/* Subtle loading indicator while map street tiles hydrate */}
       {tilesLoading && (
-        <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-[450] inline-flex items-center gap-1.5 rounded-full bg-white/95 border border-[#DCE3E2] px-3 py-1 text-[11px] font-medium text-[#202B2B] shadow-sm">
+        <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-[450] inline-flex items-center gap-1.5 rounded-full bg-white/95 border border-[#E5E0D5] px-3 py-1 text-[11px] font-medium text-[#242B2A] shadow-sm">
           <Loader2 className="w-3.5 h-3.5 animate-spin text-[#116B68]" />
           Loading OpenStreetMap tiles…
         </div>
@@ -455,7 +455,7 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
             onClick={() => leafletMapRef.current?.zoomIn()}
             title="Zoom in"
             aria-label="Zoom in"
-            className="w-8 h-8 rounded-lg bg-white/95 hover:bg-white border border-[#DCE3E2] shadow-sm flex items-center justify-center text-[#202B2B]"
+            className="w-8 h-8 rounded-lg bg-white/95 hover:bg-white border border-[#E5E0D5] shadow-sm flex items-center justify-center text-[#242B2A]"
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -464,7 +464,7 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
             onClick={() => leafletMapRef.current?.zoomOut()}
             title="Zoom out"
             aria-label="Zoom out"
-            className="w-8 h-8 rounded-lg bg-white/95 hover:bg-white border border-[#DCE3E2] shadow-sm flex items-center justify-center text-[#202B2B]"
+            className="w-8 h-8 rounded-lg bg-white/95 hover:bg-white border border-[#E5E0D5] shadow-sm flex items-center justify-center text-[#242B2A]"
           >
             <Minus className="w-4 h-4" />
           </button>
@@ -474,7 +474,7 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
               onClick={onLocateClick}
               title="Center on my GPS location"
               aria-label="Center on my GPS location"
-              className="w-8 h-8 rounded-lg bg-white/95 hover:bg-white border border-[#DCE3E2] shadow-sm flex items-center justify-center text-[#116B68]"
+              className="w-8 h-8 rounded-lg bg-white/95 hover:bg-white border border-[#E5E0D5] shadow-sm flex items-center justify-center text-[#116B68]"
             >
               <Navigation className="w-4 h-4" />
             </button>
@@ -496,7 +496,7 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
               onClick={() => setTileStyle(activeTileStyle === 'primary' ? 'fallback' : 'primary')}
               title={`Switch basemap (current: ${activeConfig.shortLabel})`}
               aria-label={`Switch basemap (current: ${activeConfig.shortLabel})`}
-              className="w-8 h-8 rounded-lg bg-white/95 hover:bg-white border border-[#DCE3E2] shadow-sm flex items-center justify-center text-[#202B2B]"
+              className="w-8 h-8 rounded-lg bg-white/95 hover:bg-white border border-[#E5E0D5] shadow-sm flex items-center justify-center text-[#242B2A]"
             >
               <Layers className="w-4 h-4" />
             </button>
@@ -507,7 +507,7 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
               onClick={handleToggleFullscreen}
               title={isFullscreen ? 'Exit fullscreen map' : 'Expand fullscreen map'}
               aria-label={isFullscreen ? 'Exit fullscreen map' : 'Expand fullscreen map'}
-              className="w-8 h-8 rounded-lg bg-white/95 hover:bg-white border border-[#DCE3E2] shadow-sm flex items-center justify-center text-[#202B2B]"
+              className="w-8 h-8 rounded-lg bg-white/95 hover:bg-white border border-[#E5E0D5] shadow-sm flex items-center justify-center text-[#242B2A]"
             >
               {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
@@ -520,7 +520,7 @@ export const AbhayaMap: React.FC<AbhayaMapProps> = ({
         <div className="pointer-events-none absolute bottom-2 left-2.5 z-[450] flex flex-wrap items-center gap-2 max-w-[calc(100%-190px)]">
           {bottomLeftOverlay}
           {showProviderBadge && (
-            <span className="inline-flex items-center rounded bg-white/90 px-2 py-0.5 text-[10px] font-medium text-[#526060] border border-[#DCE3E2]">
+            <span className="inline-flex items-center rounded bg-white/90 px-2 py-0.5 text-[10px] font-medium text-[#526060] border border-[#E5E0D5]">
               {activeConfig.shortLabel}
             </span>
           )}
