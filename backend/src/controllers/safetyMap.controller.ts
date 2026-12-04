@@ -7,6 +7,7 @@ import { findUserById } from '../models/user.model';
 import {
   createCommunitySafetyReport,
   deleteOwnPendingSafetyReport,
+  getCommunitySafetyHeatmap,
   listPublicSafetyReports,
   moderateCommunitySafetyReport,
 } from '../models/safetyMap.model';
@@ -125,6 +126,86 @@ export const getSafetyMapReportsController = async (
       ...data,
       disclaimer:
         'Public community reports are moderator-reviewed civic observations and do not represent confirmed official crime statistics.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getSafetyMapHeatmapController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const categoryRaw = typeof req.query.category === 'string' ? req.query.category : 'ALL';
+    const allowedCategories = new Set([
+      'ALL',
+      'STREETLIGHT',
+      'BUS_STOP',
+      'PATHWAY',
+      'ISOLATED_STRETCH',
+      'PUBLIC_TRANSIT',
+      'CROWDED_HUB',
+    ]);
+    const category = allowedCategories.has(categoryRaw) ? categoryRaw : 'ALL';
+
+    const daysParam = typeof req.query.days === 'string' ? Number(req.query.days) : NaN;
+    const days = Number.isFinite(daysParam) && daysParam > 0 && daysParam <= 365 ? daysParam : null;
+
+    const latParam = typeof req.query.lat === 'string' ? Number(req.query.lat) : NaN;
+    const lngParam = typeof req.query.lng === 'string' ? Number(req.query.lng) : NaN;
+    const radiusParam = typeof req.query.radius === 'string' ? Number(req.query.radius) : NaN;
+
+    if (
+      (req.query.lat !== undefined || req.query.lng !== undefined) &&
+      (!Number.isFinite(latParam) ||
+        !Number.isFinite(lngParam) ||
+        latParam < -90 ||
+        latParam > 90 ||
+        lngParam < -180 ||
+        lngParam > 180)
+    ) {
+      res.status(400).json({ status: 'error', error: 'Invalid lat/lng coordinates for heatmap.' });
+      return;
+    }
+
+    let bbox: { minLat: number; minLng: number; maxLat: number; maxLng: number } | null = null;
+    if (typeof req.query.bbox === 'string') {
+      const parts = req.query.bbox.split(',').map(Number);
+      if (
+        parts.length === 4 &&
+        parts.every((n) => Number.isFinite(n)) &&
+        parts[0] >= -90 &&
+        parts[2] <= 90 &&
+        parts[0] <= parts[2] &&
+        parts[1] >= -180 &&
+        parts[3] <= 180 &&
+        parts[1] <= parts[3]
+      ) {
+        bbox = { minLat: parts[0], minLng: parts[1], maxLat: parts[2], maxLng: parts[3] };
+      } else {
+        res.status(400).json({ status: 'error', error: 'Invalid bbox parameter.' });
+        return;
+      }
+    }
+
+    const cellSizeParam = typeof req.query.cellSize === 'string' ? Number(req.query.cellSize) : NaN;
+    const cellSizeDegrees = Number.isFinite(cellSizeParam) ? cellSizeParam : null;
+
+    const heatmap = await getCommunitySafetyHeatmap({
+      lat: Number.isFinite(latParam) ? latParam : null,
+      lng: Number.isFinite(lngParam) ? lngParam : null,
+      radiusMeters: Number.isFinite(radiusParam) ? radiusParam : null,
+      bbox,
+      category,
+      days,
+      cellSizeDegrees,
+    });
+
+    res.status(200).json({
+      status: 'ok',
+      ...heatmap,
     });
   } catch (err) {
     next(err);

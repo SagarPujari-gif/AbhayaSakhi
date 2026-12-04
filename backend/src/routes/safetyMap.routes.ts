@@ -8,6 +8,7 @@ import {
   getGeocodeSearchController,
   getOsmSafetyFacilitiesController,
   getSafeExitRouteController,
+  getSafetyMapHeatmapController,
   getSafetyMapReportsController,
   patchModerateSafetyReportController,
   postCreateSafetyReportController,
@@ -38,6 +39,7 @@ const osmToolLimiter = rateLimit({
 
 // Public map intelligence & OpenStreetMap helpers
 router.get('/reports', getSafetyMapReportsController);
+router.get('/heatmap', osmToolLimiter, getSafetyMapHeatmapController);
 router.get('/geocode', osmToolLimiter, getGeocodeSearchController);
 router.get('/facilities', osmToolLimiter, getOsmSafetyFacilitiesController);
 router.get('/route', osmToolLimiter, getSafeExitRouteController);

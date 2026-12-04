@@ -70,6 +70,7 @@ const OVERPASS_MIRRORS = [
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass-api.de/api/interpreter',
   'https://lz4.overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
 ];
 
 const facilityCache = new Map<string, FacilityCacheEntry>();
@@ -510,19 +511,21 @@ export const lookupOsmSafetyFacilities = async (params: {
 
   const task = (async (): Promise<OsmFacilitiesLookupResult> => {
     let elements: any[] | null = null;
+    const primaryTimeoutMs = radius > 2500 ? 14000 : 9000;
+    const fallbackTimeoutMs = radius > 2500 ? 11000 : 8000;
 
-    // Race top 2 mirrors first so one overloaded mirror cannot stall the request for 15s+
+    // Race top 2 mirrors first so one overloaded mirror cannot stall the request
     try {
       elements = await Promise.any(
         OVERPASS_MIRRORS.slice(0, 2).map((endpoint) =>
-          fetchOverpassMirrorElements(endpoint, overpassQuery, 9000)
+          fetchOverpassMirrorElements(endpoint, overpassQuery, primaryTimeoutMs)
         )
       );
     } catch {
       // Fallback sequentially to remaining mirror(s)
       for (const endpoint of OVERPASS_MIRRORS.slice(2)) {
         try {
-          elements = await fetchOverpassMirrorElements(endpoint, overpassQuery, 8000);
+          elements = await fetchOverpassMirrorElements(endpoint, overpassQuery, fallbackTimeoutMs);
           break;
         } catch {
           // Next mirror
@@ -565,8 +568,35 @@ export const lookupOsmSafetyFacilities = async (params: {
           ...f,
           distanceMeters: Math.round(haversineOsmMeters(params.lat, params.lng, f.lat, f.lng)),
         })),
-        notice: 'Showing stale cached OpenStreetMap places while Overpass servers recover.',
+        notice: 'Showing recently cached nearby places while some public-place providers are temporarily unavailable.',
       };
+    }
+
+    // When expanding (e.g. 2 km -> 5 km) and Overpass is busy, preserve valid smaller-radius cached facilities
+    for (const smallerRadius of [3000, 2000, 1000]) {
+      if (smallerRadius >= radius) continue;
+      const smallerEntry = facilityCache.get(
+        buildFacilityCacheKey(params.lat, params.lng, smallerRadius, 'ALL')
+      );
+      if (smallerEntry && Date.now() - smallerEntry.storedAt < FACILITY_STALE_TTL_MS) {
+        const sliced = smallerEntry.facilities
+          .filter((f) => category === 'ALL' || f.kind === category)
+          .map((f) => ({
+            ...f,
+            distanceMeters: Math.round(haversineOsmMeters(params.lat, params.lng, f.lat, f.lng)),
+          }))
+          .sort((a, b) => a.distanceMeters - b.distanceMeters);
+        return {
+          available: true,
+          cached: true,
+          stale: true,
+          retryable: true,
+          source: 'OpenStreetMap Overpass (Cached)',
+          fetchedAt: new Date(smallerEntry.storedAt).toISOString(),
+          facilities: sliced,
+          notice: 'Showing recently cached nearby places while some public-place providers are temporarily unavailable.',
+        };
+      }
     }
 
     return {

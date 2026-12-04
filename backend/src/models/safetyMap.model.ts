@@ -246,6 +246,7 @@ export const deleteOwnPendingSafetyReport = async (
     reportId,
     userId,
   ]);
+  invalidateSafetyHeatmapCache();
   return { deleted: true };
 };
 
@@ -272,5 +273,215 @@ export const moderateCommunitySafetyReport = async (params: {
       params.reportId,
     ]
   );
+  invalidateSafetyHeatmapCache();
   return res.rows[0] ? mapPublicReport(res.rows[0]) : null;
+};
+
+export const HEATMAP_DISCLAIMER =
+  'Heatmap intensity reflects eligible community-reported safety concerns, not verified crime statistics or a guarantee of safety. Absence of reports does not mean an area is safe.';
+
+export const HEATMAP_MIN_THRESHOLD = 2;
+
+export type HeatmapIntensityLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'HIGHEST';
+
+export interface SafetyHeatmapCellDTO {
+  cellId: string;
+  lat: number;
+  lng: number;
+  reportCount: number;
+  intensity: number;
+  level: HeatmapIntensityLevel;
+  dominantCategory: SafetyReportCategory;
+  latestReportedAt: string;
+}
+
+export interface SafetyHeatmapResponseDTO {
+  cells: SafetyHeatmapCellDTO[];
+  totalEligibleReports: number;
+  minThreshold: number;
+  cellSizeDegrees: number;
+  disclaimer: string;
+  cached: boolean;
+  generatedAt: string;
+}
+
+interface HeatmapCacheEntry {
+  data: Omit<SafetyHeatmapResponseDTO, 'cached'>;
+  storedAt: number;
+}
+
+const HEATMAP_CACHE_TTL_MS = 60 * 1000;
+const HEATMAP_MAX_CACHE_ENTRIES = 100;
+const heatmapCache = new Map<string, HeatmapCacheEntry>();
+
+export const invalidateSafetyHeatmapCache = (): void => {
+  heatmapCache.clear();
+};
+
+export const classifyHeatmapLevel = (reportCount: number, maxCount: number): {
+  intensity: number;
+  level: HeatmapIntensityLevel;
+} => {
+  const safeMax = Math.max(maxCount, HEATMAP_MIN_THRESHOLD);
+  const intensity = Math.min(1, Math.max(0.2, Number((reportCount / safeMax).toFixed(2))));
+  if (reportCount >= Math.max(6, Math.ceil(safeMax * 0.8))) {
+    return { intensity, level: 'HIGHEST' };
+  }
+  if (reportCount >= Math.max(4, Math.ceil(safeMax * 0.55))) {
+    return { intensity, level: 'HIGH' };
+  }
+  if (reportCount >= 3) {
+    return { intensity, level: 'MODERATE' };
+  }
+  return { intensity, level: 'LOW' };
+};
+
+export const getCommunitySafetyHeatmap = async (params: {
+  lat?: number | null;
+  lng?: number | null;
+  radiusMeters?: number | null;
+  bbox?: { minLat: number; minLng: number; maxLat: number; maxLng: number } | null;
+  category?: string;
+  days?: number | null;
+  cellSizeDegrees?: number | null;
+}): Promise<SafetyHeatmapResponseDTO> => {
+  const cellSize = Math.min(Math.max(Number(params.cellSizeDegrees) || 0.005, 0.002), 0.05);
+  const days = params.days && params.days > 0 && params.days <= 365 ? Math.round(params.days) : null;
+  const category = params.category && params.category !== 'ALL' ? params.category : 'ALL';
+  const radiusMeters = params.radiusMeters
+    ? Math.min(Math.max(Math.round(params.radiusMeters), 300), 10000)
+    : null;
+
+  const cacheKey = JSON.stringify({
+    lat: params.lat != null ? Number(params.lat.toFixed(3)) : null,
+    lng: params.lng != null ? Number(params.lng.toFixed(3)) : null,
+    radiusMeters,
+    bbox: params.bbox
+      ? [
+          Number(params.bbox.minLat.toFixed(3)),
+          Number(params.bbox.minLng.toFixed(3)),
+          Number(params.bbox.maxLat.toFixed(3)),
+          Number(params.bbox.maxLng.toFixed(3)),
+        ]
+      : null,
+    category,
+    days,
+    cellSize: Number(cellSize.toFixed(4)),
+  });
+
+  const cached = heatmapCache.get(cacheKey);
+  if (cached && Date.now() - cached.storedAt < HEATMAP_CACHE_TTL_MS) {
+    return { ...cached.data, cached: true };
+  }
+
+  // Only eligible, moderator-approved/published reports contribute to the public heatmap.
+  // Pending, under-review, and dismissed reports are strictly excluded.
+  const conditions: string[] = [`moderation_status IN ('VERIFIED_FINDING', 'RESOLVED_BY_CIVIC')`];
+  const values: any[] = [];
+  let idx = 1;
+
+  if (category !== 'ALL') {
+    conditions.push(`category = $${idx++}`);
+    values.push(category);
+  }
+
+  if (days) {
+    conditions.push(`created_at >= NOW() - ($${idx++} * INTERVAL '1 day')`);
+    values.push(days);
+  }
+
+  if (params.bbox) {
+    conditions.push(`lat BETWEEN $${idx++} AND $${idx++}`);
+    values.push(params.bbox.minLat, params.bbox.maxLat);
+    conditions.push(`lng BETWEEN $${idx++} AND $${idx++}`);
+    values.push(params.bbox.minLng, params.bbox.maxLng);
+  } else if (
+    typeof params.lat === 'number' &&
+    typeof params.lng === 'number' &&
+    radiusMeters !== null
+  ) {
+    const latDelta = radiusMeters / 111320;
+    const lngDelta = radiusMeters / (111320 * Math.max(0.2, Math.cos((params.lat * Math.PI) / 180)));
+    conditions.push(`lat BETWEEN $${idx++} AND $${idx++}`);
+    values.push(params.lat - latDelta, params.lat + latDelta);
+    conditions.push(`lng BETWEEN $${idx++} AND $${idx++}`);
+    values.push(params.lng - lngDelta, params.lng + lngDelta);
+  }
+
+  const whereSql = conditions.join(' AND ');
+  const cellSizeIdx = idx++;
+  values.push(cellSize);
+  const minThresholdIdx = idx++;
+  values.push(HEATMAP_MIN_THRESHOLD);
+
+  const sql = `
+    WITH eligible AS (
+      SELECT category, lat, lng, created_at,
+             FLOOR(lat / $${cellSizeIdx})::bigint AS gy,
+             FLOOR(lng / $${cellSizeIdx})::bigint AS gx
+      FROM community_safety_reports
+      WHERE ${whereSql}
+    ),
+    grouped AS (
+      SELECT gy,
+             gx,
+             ROUND(((gy + 0.5) * $${cellSizeIdx})::numeric, 5)::double precision AS cell_lat,
+             ROUND(((gx + 0.5) * $${cellSizeIdx})::numeric, 5)::double precision AS cell_lng,
+             COUNT(*)::int AS report_count,
+             MAX(created_at) AS latest_reported_at,
+             (ARRAY_AGG(category ORDER BY created_at DESC))[1] AS dominant_category
+      FROM eligible
+      GROUP BY gy, gx
+      HAVING COUNT(*) >= $${minThresholdIdx}
+      ORDER BY report_count DESC, latest_reported_at DESC
+      LIMIT 200
+    )
+    SELECT *, (SELECT COUNT(*)::int FROM eligible) AS total_eligible
+    FROM grouped
+  `;
+
+  const res = await pool.query<{
+    gy: string;
+    gx: string;
+    cell_lat: number;
+    cell_lng: number;
+    report_count: number;
+    latest_reported_at: Date;
+    dominant_category: SafetyReportCategory;
+    total_eligible: number;
+  }>(sql, values);
+
+  const totalEligibleReports = res.rows[0]?.total_eligible ?? 0;
+  const maxCount = res.rows.reduce((m, r) => Math.max(m, r.report_count), HEATMAP_MIN_THRESHOLD);
+
+  const cells: SafetyHeatmapCellDTO[] = res.rows.map((row) => {
+    const { intensity, level } = classifyHeatmapLevel(row.report_count, maxCount);
+    return {
+      cellId: `${row.gy}:${row.gx}`,
+      lat: Number(row.cell_lat),
+      lng: Number(row.cell_lng),
+      reportCount: row.report_count,
+      intensity,
+      level,
+      dominantCategory: row.dominant_category,
+      latestReportedAt: new Date(row.latest_reported_at).toISOString(),
+    };
+  });
+
+  const payload: Omit<SafetyHeatmapResponseDTO, 'cached'> = {
+    cells,
+    totalEligibleReports,
+    minThreshold: HEATMAP_MIN_THRESHOLD,
+    cellSizeDegrees: cellSize,
+    disclaimer: HEATMAP_DISCLAIMER,
+    generatedAt: new Date().toISOString(),
+  };
+
+  if (heatmapCache.size >= HEATMAP_MAX_CACHE_ENTRIES) {
+    const oldest = heatmapCache.keys().next().value;
+    if (oldest !== undefined) heatmapCache.delete(oldest);
+  }
+  heatmapCache.set(cacheKey, { data: payload, storedAt: Date.now() });
+
+  return { ...payload, cached: false };
 };

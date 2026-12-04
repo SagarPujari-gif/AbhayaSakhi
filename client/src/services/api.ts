@@ -1996,6 +1996,75 @@ export async function getSafetyMapReportsApi(params?: {
   }
 }
 
+export interface SafetyHeatmapCell {
+  cellId: string;
+  lat: number;
+  lng: number;
+  reportCount: number;
+  intensity: number;
+  level: 'LOW' | 'MODERATE' | 'HIGH' | 'HIGHEST';
+  dominantCategory: SafetyReportCategory;
+  latestReportedAt: string;
+}
+
+export interface SafetyHeatmapResponse {
+  cells: SafetyHeatmapCell[];
+  totalEligibleReports: number;
+  minThreshold: number;
+  cellSizeDegrees: number;
+  disclaimer: string;
+  cached: boolean;
+  generatedAt: string;
+}
+
+export async function getSafetyMapHeatmapApi(params?: {
+  lat?: number | null;
+  lng?: number | null;
+  radius?: number | null;
+  category?: SafetyReportCategory | 'ALL';
+  days?: 7 | 30 | 'ALL';
+  signal?: AbortSignal;
+}): Promise<WorkspaceResult<SafetyHeatmapResponse>> {
+  try {
+    const qs = new URLSearchParams();
+    if (params?.lat != null && params?.lng != null) {
+      qs.set('lat', String(params.lat));
+      qs.set('lng', String(params.lng));
+    }
+    if (params?.radius) qs.set('radius', String(params.radius));
+    if (params?.category && params.category !== 'ALL') qs.set('category', params.category);
+    if (params?.days && params.days !== 'ALL') qs.set('days', String(params.days));
+
+    const queryStr = qs.toString();
+    const response = await apiFetch(
+      `/api/safety-map/heatmap${queryStr ? `?${queryStr}` : ''}`,
+      { method: 'GET', signal: params?.signal }
+    );
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return {
+      success: true,
+      data: {
+        cells: data.cells || [],
+        totalEligibleReports: data.totalEligibleReports ?? 0,
+        minThreshold: data.minThreshold ?? 2,
+        cellSizeDegrees: data.cellSizeDegrees ?? 0.005,
+        disclaimer: data.disclaimer,
+        cached: Boolean(data.cached),
+        generatedAt: data.generatedAt,
+      },
+    };
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      return { success: false, error: 'ABORTED' };
+    }
+    return { success: false, error: err?.message || 'Unable to load community safety heatmap.' };
+  }
+}
+
 export async function createSafetyReportApi(input: {
   category: SafetyReportCategory;
   title: string;

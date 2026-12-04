@@ -23,8 +23,10 @@ import {
   createSafetyReportApi,
   deleteSafetyReportApi,
   getOsmSafetyFacilitiesApi,
+  getSafetyMapHeatmapApi,
   getSafetyMapReportsApi,
   moderateSafetyReportApi,
+  type SafetyHeatmapCell,
 } from '../services/api';
 import type {
   GeocodeResult,
@@ -292,7 +294,13 @@ export const CommunitySafetyMapPage: React.FC = () => {
   const [showConcernsLayer, setShowConcernsLayer] = useState(true);
   const [showReviewedLayer, setShowReviewedLayer] = useState(true);
   const [showFacilitiesLayer, setShowFacilitiesLayer] = useState(true);
-  const [showDensityLayer] = useState(false);
+  const [showDensityLayer, setShowDensityLayer] = useState(true);
+  const [heatmapCells, setHeatmapCells] = useState<SafetyHeatmapCell[]>([]);
+  const [heatmapLoading, setHeatmapLoading] = useState(false);
+  const [heatmapTotalEligible, setHeatmapTotalEligible] = useState(0);
+  const [heatmapDisclaimer, setHeatmapDisclaimer] = useState<string>(
+    'Heatmap intensity reflects eligible community-reported safety concerns, not verified crime statistics or a guarantee of safety. Absence of reports does not mean an area is safe.'
+  );
   const [, setShowFacilityInfo] = useState(false);
   const [showLayerPopover, setShowLayerPopover] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -430,6 +438,41 @@ export const CommunitySafetyMapPage: React.FC = () => {
     void fetchReports();
   }, [fetchReports]);
 
+  useEffect(() => {
+    if (!showDensityLayer) {
+      setHeatmapCells([]);
+      return;
+    }
+    const controller = new AbortController();
+    const target = facilityAnchor || userLocation;
+    const timer = setTimeout(() => {
+      setHeatmapLoading(true);
+      void getSafetyMapHeatmapApi({
+        lat: target?.lat ?? null,
+        lng: target?.lng ?? null,
+        radius: target ? facilityRadiusMeters : null,
+        category: categoryFilter as SafetyReportCategory | 'ALL',
+        days: daysFilter as 7 | 30 | 'ALL',
+        signal: controller.signal,
+      })
+        .then((res) => {
+          if (res.success && res.data) {
+            setHeatmapCells(res.data.cells);
+            setHeatmapTotalEligible(res.data.totalEligibleReports);
+            if (res.data.disclaimer) setHeatmapDisclaimer(res.data.disclaimer);
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setHeatmapLoading(false);
+        });
+    }, 250);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [showDensityLayer, facilityAnchor, userLocation, facilityRadiusMeters, categoryFilter, daysFilter]);
+
   const visibleReports = useMemo(
     () =>
       reports.filter((r) => {
@@ -515,7 +558,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
         if (!res.data.available) {
           setFacilityNotice(
             res.data.reason ||
-              'OpenStreetMap Overpass data is temporarily unavailable. Community reports remain active.'
+              'Some public-place providers are temporarily unavailable. Community safety reports and heatmap are still available.'
           );
         } else if (res.data.facilities.length === 0) {
           setFacilityNotice(
@@ -1151,6 +1194,31 @@ export const CommunitySafetyMapPage: React.FC = () => {
         zIndexOffset: 530,
         popupHtml: `<div><strong>Route Destination</strong><br/>${escapeHtml(routeDestPoint.label)}</div>`,
       });
+    }
+
+    if (showDensityLayer && heatmapCells.length > 0) {
+      const levelStyle: Record<
+        SafetyHeatmapCell['level'],
+        { fill: string; stroke: string; opacity: number; radiusMeters: number }
+      > = {
+        LOW: { fill: '#FDE047', stroke: '#EAB308', opacity: 0.34, radiusMeters: 240 },
+        MODERATE: { fill: '#FB923C', stroke: '#EA580C', opacity: 0.42, radiusMeters: 280 },
+        HIGH: { fill: '#EF4444', stroke: '#DC2626', opacity: 0.5, radiusMeters: 320 },
+        HIGHEST: { fill: '#991B1B', stroke: '#7F1D1D', opacity: 0.58, radiusMeters: 360 },
+      };
+      for (const cell of heatmapCells) {
+        const st = levelStyle[cell.level];
+        circles.push({
+          id: `heatmap-cell-${cell.cellId}`,
+          lat: cell.lat,
+          lng: cell.lng,
+          radiusMeters: st.radiusMeters,
+          color: st.stroke,
+          fillColor: st.fill,
+          fillOpacity: st.opacity,
+          weight: 1,
+        });
+      }
     }
 
     if (activeRoute && activeRoute.coordinates.length >= 2) {
@@ -1861,6 +1929,43 @@ export const CommunitySafetyMapPage: React.FC = () => {
 
           {/* DESKTOP INSPECTOR PANEL */}
           <div className="w-full lg:w-[390px] flex-shrink-0 flex flex-col gap-3 lg:max-h-[720px] lg:overflow-y-auto">
+            {/* Community Heatmap Legend & Controls */}
+            <div className="p-3.5 rounded-2xl bg-white border border-[#E5E0D5] text-xs space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-semibold text-[#123C38]">
+                  <span className="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-[#FDE047] via-[#FB923C] to-[#991B1B]" />
+                  <span>Community Concern Heatmap</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDensityLayer((prev) => !prev)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                    showDensityLayer
+                      ? 'bg-[#116B68] text-white'
+                      : 'bg-[#F3EFE6] text-[#5E6866] hover:bg-[#E5E0D5]'
+                  }`}
+                >
+                  {showDensityLayer ? 'Heatmap On' : 'Heatmap Off'}
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-1.5 text-[11px] text-[#5E6866]">
+                <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#FDE047] border border-[#EAB308]" /> Low</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#FB923C] border border-[#EA580C]" /> Moderate</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#EF4444] border border-[#DC2626]" /> Higher</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#991B1B] border border-[#7F1D1D]" /> Highest</span>
+              </div>
+              <div className="text-[11px] text-[#242B2A] font-medium">
+                {!showDensityLayer
+                  ? 'Heatmap layer hidden.'
+                  : heatmapLoading
+                    ? 'Calculating community concern density...'
+                    : heatmapCells.length > 0
+                      ? `${heatmapCells.length} aggregated zone(s) from ${heatmapTotalEligible} eligible reports.`
+                      : 'No recent reports available meeting the minimum privacy threshold in this area.'}
+              </div>
+              <p className="text-[11px] text-[#5E6866] leading-relaxed">{heatmapDisclaimer}</p>
+            </div>
+
             {/* Evidence Standard Notice */}
             <div className="p-3.5 rounded-2xl bg-white border border-[#E5E0D5] text-xs space-y-1">
               <div className="flex items-center gap-1.5 font-semibold text-[#116B68]">
