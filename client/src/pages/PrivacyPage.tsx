@@ -167,27 +167,27 @@ export const PrivacyPage: React.FC = () => {
   ];
 
   return (
-    <div id="privacy-top" className="bg-[#F6F8F8] min-h-screen py-8">
+    <div id="privacy-top" className="bg-[#FAF8F3] min-h-screen py-8">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
         {isAuthenticated && <WorkspaceNav />}
 
         <div className="space-y-2">
           <Link
             to={isAuthenticated ? '/dashboard' : '/'}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#697575] hover:text-[#116B68] transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5E6866] hover:text-[#116B68] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>{isAuthenticated ? 'Back to Dashboard' : 'Back to Home'}</span>
           </Link>
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#202B2B]">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#242B2A]">
               Privacy &amp; User Controls
             </h1>
             <StatusBadge tone="primary" size="md">
               Consent-First Design
             </StatusBadge>
           </div>
-          <p className="text-xs sm:text-sm text-[#697575] max-w-2xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#5E6866] max-w-2xl leading-relaxed">
             Transparent privacy commitments and live permission settings for your AbhayaSakhi account.
           </p>
         </div>
@@ -196,14 +196,14 @@ export const PrivacyPage: React.FC = () => {
         {isAuthenticated && (
           <Card id="permissions" padding="lg" className="space-y-4">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-lg bg-[#DCEFEB] border border-[#BFDCD6] flex items-center justify-center flex-shrink-0">
+              <div className="w-10 h-10 rounded-lg bg-[#E8F0EB] border border-[#CDE0D5] flex items-center justify-center flex-shrink-0">
                 <SlidersHorizontal className="w-5 h-5 text-[#116B68]" />
               </div>
               <div>
-                <h2 className="text-base sm:text-lg font-semibold text-[#202B2B]">
+                <h2 className="text-base sm:text-lg font-semibold text-[#242B2A]">
                   Your Live Privacy &amp; Location Permissions
                 </h2>
-                <p className="text-xs sm:text-sm text-[#697575]">
+                <p className="text-xs sm:text-sm text-[#5E6866]">
                   Changes below persist directly to PostgreSQL for {user?.email}.
                 </p>
               </div>
@@ -221,12 +221,12 @@ export const PrivacyPage: React.FC = () => {
               <LoadingState label="Loading your privacy permissions..." />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <label className="flex items-start justify-between gap-3 p-4 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] cursor-pointer">
+                <label className="flex items-start justify-between gap-3 p-4 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] cursor-pointer">
                   <div className="space-y-1">
-                    <span className="text-sm font-semibold text-[#202B2B] block">
+                    <span className="text-sm font-semibold text-[#242B2A] block">
                       Location-Sharing Permission Preference
                     </span>
-                    <span className="text-xs text-[#697575] block">
+                    <span className="text-xs text-[#5E6866] block">
                       Indicates explicit user consent preference for future opt-in location safety tools (off by default).
                     </span>
                   </div>
@@ -239,12 +239,12 @@ export const PrivacyPage: React.FC = () => {
                   />
                 </label>
 
-                <label className="flex items-start justify-between gap-3 p-4 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] cursor-pointer">
+                <label className="flex items-start justify-between gap-3 p-4 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] cursor-pointer">
                   <div className="space-y-1">
-                    <span className="text-sm font-semibold text-[#202B2B] block">
+                    <span className="text-sm font-semibold text-[#242B2A] block">
                       Allow Journey Status Visibility for Approved Contacts
                     </span>
-                    <span className="text-xs text-[#697575] block">
+                    <span className="text-xs text-[#5E6866] block">
                       Controls whether contacts marked with journey permission may view your commute status once sharing is enabled.
                     </span>
                   </div>
@@ -260,8 +260,8 @@ export const PrivacyPage: React.FC = () => {
             )}
 
             {isAuthenticated && privacy && (
-              <div className="pt-3 border-t border-[#EDF2F1] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="text-xs text-[#697575]">
+              <div className="pt-3 border-t border-[#EFECE4] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-xs text-[#5E6866]">
                   Need to halt everything immediately? Stop all active Journey Guardian location sharing, clear stored GPS breadcrumbs, and switch location permission OFF.
                 </div>
                 <div className="flex flex-wrap gap-2 flex-shrink-0">
@@ -276,7 +276,7 @@ export const PrivacyPage: React.FC = () => {
                   </Button>
                   <Link
                     to="/journey-guardian"
-                    className="inline-flex items-center px-3 py-1.5 rounded-lg border border-[#DCE3E2] bg-white text-xs font-medium text-[#202B2B] hover:bg-[#F6F8F8]"
+                    className="inline-flex items-center px-3 py-1.5 rounded-lg border border-[#E5E0D5] bg-white text-xs font-medium text-[#242B2A] hover:bg-[#FAF8F3]"
                   >
                     Review Active Journey
                   </Link>
@@ -293,10 +293,10 @@ export const PrivacyPage: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-lg bg-[#DCEFEB]/80 flex items-center justify-center flex-shrink-0">
+                    <div className="w-9 h-9 rounded-lg bg-[#E8F0EB]/80 flex items-center justify-center flex-shrink-0">
                       {section.icon}
                     </div>
-                    <h2 className="text-sm sm:text-base font-semibold text-[#202B2B]">
+                    <h2 className="text-sm sm:text-base font-semibold text-[#242B2A]">
                       {section.title}
                     </h2>
                   </div>
@@ -305,11 +305,11 @@ export const PrivacyPage: React.FC = () => {
                   </StatusBadge>
                 </div>
 
-                <p className="text-xs sm:text-sm text-[#202B2B] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#242B2A] leading-relaxed">
                   {section.summary}
                 </p>
 
-                <ul className="space-y-1.5 text-xs text-[#697575] list-disc pl-4">
+                <ul className="space-y-1.5 text-xs text-[#5E6866] list-disc pl-4">
                   {section.details.map((detail) => (
                     <li key={detail} className="leading-relaxed">
                       {detail}
@@ -324,10 +324,10 @@ export const PrivacyPage: React.FC = () => {
         {/* Account Control Links */}
         <Card padding="lg" className="space-y-4">
           <div className="space-y-1">
-            <h2 className="text-base sm:text-lg font-semibold text-[#202B2B]">
+            <h2 className="text-base sm:text-lg font-semibold text-[#242B2A]">
               Connected Account &amp; Workspace Controls
             </h2>
-            <p className="text-xs sm:text-sm text-[#697575]">
+            <p className="text-xs sm:text-sm text-[#5E6866]">
               {isAuthenticated
                 ? 'Jump directly to profile details, trusted contacts, or your journey workspace.'
                 : 'Sign in or create an account to configure your personal privacy permissions and trusted contacts.'}
@@ -346,7 +346,7 @@ export const PrivacyPage: React.FC = () => {
                 </Link>
                 <Link
                   to="/trusted-contacts"
-                  className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-lg border border-[#BFDCD6] bg-[#DCEFEB]/65 text-[#116B68] text-sm font-medium hover:bg-[#DCEFEB] transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-lg border border-[#CDE0D5] bg-[#E8F0EB]/65 text-[#116B68] text-sm font-medium hover:bg-[#E8F0EB] transition-colors"
                 >
                   <span>Trusted Contacts</span>
                   <ArrowRight className="w-4 h-4" />
@@ -363,7 +363,7 @@ export const PrivacyPage: React.FC = () => {
                 </Link>
                 <Link
                   to="/register"
-                  className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-lg border border-[#BFDCD6] bg-[#DCEFEB]/65 text-[#116B68] text-sm font-medium hover:bg-[#DCEFEB] transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-lg border border-[#CDE0D5] bg-[#E8F0EB]/65 text-[#116B68] text-sm font-medium hover:bg-[#E8F0EB] transition-colors"
                 >
                   <span>Create Verified Account</span>
                   <ArrowRight className="w-4 h-4" />
@@ -373,7 +373,7 @@ export const PrivacyPage: React.FC = () => {
 
             <Link
               to="/safety-map"
-              className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-lg border border-[#DCE3E2] bg-white text-[#202B2B] text-sm font-medium hover:bg-[#F6F8F8] transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 rounded-lg border border-[#E5E0D5] bg-white text-[#242B2A] text-sm font-medium hover:bg-[#FAF8F3] transition-colors"
             >
               <span>View Community Safety Map</span>
             </Link>

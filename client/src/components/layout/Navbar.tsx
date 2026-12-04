@@ -54,16 +54,16 @@ export const Navbar: React.FC = () => {
   const isAdmin = user?.role === 'ADMIN';
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+    `inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
       isActive
-        ? 'bg-[#DCEFEB] text-[#116B68]'
-        : 'text-[#697575] hover:text-[#116B68] hover:bg-[#F6F8F8]'
+        ? 'bg-[#E8F0EB] text-[#123C38] shadow-2xs'
+        : 'text-[#5E6866] hover:text-[#123C38] hover:bg-[#F2EFE6]/70'
     }`;
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-[#DCE3E2]">
+    <header className="sticky top-0 z-40 bg-[#FAF8F3]/92 backdrop-blur-md border-b border-[#E5E0D5]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 gap-4">
+        <div className="flex items-center justify-between h-16 sm:h-[70px] gap-4">
           {/* Left: Brand Logo & Name */}
           <Link
             to="/"
@@ -83,7 +83,7 @@ export const Navbar: React.FC = () => {
                 key={item.hash}
                 href={`/${item.hash}`}
                 onClick={(e) => handleSectionClick(e, item.hash)}
-                className="px-3 py-2 rounded-lg hover:text-[#116B68] hover:bg-[#F6F8F8] transition-colors whitespace-nowrap"
+                className="px-3.5 py-2 rounded-xl hover:text-[#123C38] hover:bg-[#F2EFE6]/70 transition-all whitespace-nowrap"
               >
                 {item.label}
               </a>

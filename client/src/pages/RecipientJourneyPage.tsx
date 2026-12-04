@@ -243,12 +243,12 @@ export const RecipientJourneyPage: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#F6F8F8] py-8 px-4">
+    <div className="min-h-screen bg-[#FAF8F3] py-8 px-4">
       <div className="max-w-4xl mx-auto space-y-5">
         <div className="flex items-center justify-between">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#697575] hover:text-[#116B68]"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5E6866] hover:text-[#116B68]"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to AbhayaSakhi</span>
@@ -274,8 +274,8 @@ export const RecipientJourneyPage: React.FC = () => {
               message={errorMessage || 'This journey access link is invalid, expired, or has been revoked.'}
             />
 
-            <div className="p-4 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] space-y-2 text-xs text-[#697575]">
-              <p className="font-semibold text-[#202B2B]">How to access a shared journey:</p>
+            <div className="p-4 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] space-y-2 text-xs text-[#5E6866]">
+              <p className="font-semibold text-[#242B2A]">How to access a shared journey:</p>
               <ul className="list-disc pl-5 space-y-1">
                 <li>
                   Open the AbhayaSakhi journey notification email in your inbox and click{' '}
@@ -287,7 +287,7 @@ export const RecipientJourneyPage: React.FC = () => {
               </ul>
             </div>
 
-            <form onSubmit={handleRecoveryOpen} className="space-y-2.5 pt-2 border-t border-[#EDF2F1]">
+            <form onSubmit={handleRecoveryOpen} className="space-y-2.5 pt-2 border-t border-[#EFECE4]">
               <Input
                 id="journeyRecoveryLink"
                 type="text"
@@ -311,7 +311,7 @@ export const RecipientJourneyPage: React.FC = () => {
                 {isAuthenticated ? (
                   <Link
                     to="/journey-guardian"
-                    className="inline-flex items-center justify-center px-3.5 py-2 rounded-lg border border-[#DCE3E2] bg-white text-xs sm:text-sm font-medium text-[#202B2B] hover:bg-[#F6F8F8]"
+                    className="inline-flex items-center justify-center px-3.5 py-2 rounded-lg border border-[#E5E0D5] bg-white text-xs sm:text-sm font-medium text-[#242B2A] hover:bg-[#FAF8F3]"
                   >
                     <Navigation className="w-4 h-4 mr-1.5 text-[#116B68]" />
                     <span>Open My Journey Guardian</span>
@@ -319,7 +319,7 @@ export const RecipientJourneyPage: React.FC = () => {
                 ) : (
                   <Link
                     to="/login"
-                    className="inline-flex items-center justify-center px-3.5 py-2 rounded-lg border border-[#DCE3E2] bg-white text-xs sm:text-sm font-medium text-[#202B2B] hover:bg-[#F6F8F8]"
+                    className="inline-flex items-center justify-center px-3.5 py-2 rounded-lg border border-[#E5E0D5] bg-white text-xs sm:text-sm font-medium text-[#242B2A] hover:bg-[#FAF8F3]"
                   >
                     <LogIn className="w-4 h-4 mr-1.5 text-[#116B68]" />
                     <span>Sign In to AbhayaSakhi</span>
@@ -327,7 +327,7 @@ export const RecipientJourneyPage: React.FC = () => {
                 )}
                 <Link
                   to="/"
-                  className="inline-flex items-center justify-center px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-[#697575] hover:text-[#202B2B]"
+                  className="inline-flex items-center justify-center px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-[#5E6866] hover:text-[#242B2A]"
                 >
                   Return Home
                 </Link>
@@ -337,7 +337,7 @@ export const RecipientJourneyPage: React.FC = () => {
         ) : (
           <>
             <Card padding="lg" className="space-y-4">
-              <CardHeader className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#EDF2F1]">
+              <CardHeader className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#EFECE4]">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Navigation className="w-5 h-5 text-[#116B68]" />
@@ -349,7 +349,7 @@ export const RecipientJourneyPage: React.FC = () => {
                       Location: {view.sharingState}
                     </StatusBadge>
                   </div>
-                  <p className="text-xs text-[#697575]">
+                  <p className="text-xs text-[#5E6866]">
                     Shared by <strong>{view.ownerName}</strong> with{' '}
                     <strong>{view.recipientName}</strong>
                   </p>
@@ -383,21 +383,21 @@ export const RecipientJourneyPage: React.FC = () => {
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
-                  <span className="text-[#697575] block">Destination</span>
-                  <span className="font-semibold text-[#202B2B]">
+                <div className="p-3 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
+                  <span className="text-[#5E6866] block">Destination</span>
+                  <span className="font-semibold text-[#242B2A]">
                     {view.destinationLabel || 'Hidden by user privacy setting'}
                   </span>
                 </div>
-                <div className="p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
-                  <span className="text-[#697575] block">Estimated Arrival</span>
-                  <span className="font-semibold text-[#202B2B]">
+                <div className="p-3 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
+                  <span className="text-[#5E6866] block">Estimated Arrival</span>
+                  <span className="font-semibold text-[#242B2A]">
                     {formatIndianDateTime(view.estimatedArrivalAt)}
                   </span>
                 </div>
-                <div className="p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
-                  <span className="text-[#697575] block">Last Check-In</span>
-                  <span className="font-semibold text-[#202B2B]">
+                <div className="p-3 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
+                  <span className="text-[#5E6866] block">Last Check-In</span>
+                  <span className="font-semibold text-[#242B2A]">
                     {view.lastCheckInAt ? formatIndianDateTime(view.lastCheckInAt) : 'None yet'}
                   </span>
                 </div>
@@ -407,7 +407,7 @@ export const RecipientJourneyPage: React.FC = () => {
             {/* Authorized Live Location Map */}
             <Card padding="lg" className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-[#202B2B]">
+                <h2 className="text-sm font-semibold text-[#242B2A]">
                   Authorized Location Map
                 </h2>
                 {isStale && view.location && (
@@ -454,20 +454,20 @@ export const RecipientJourneyPage: React.FC = () => {
                 <Clock className="w-4 h-4 text-[#116B68]" />
                 <CardTitle>Journey Check-In Timeline</CardTitle>
               </CardHeader>
-              <div className="divide-y divide-[#EDF2F1] text-xs">
+              <div className="divide-y divide-[#EFECE4] text-xs">
                 {view.checkIns.map((c) => (
                   <div key={c.id} className="py-2.5 flex items-center justify-between gap-3">
                     <div>
-                      <span className="font-semibold text-[#202B2B]">{c.eventType}</span>
-                      {c.note && <p className="text-[#697575]">{c.note}</p>}
+                      <span className="font-semibold text-[#242B2A]">{c.eventType}</span>
+                      {c.note && <p className="text-[#5E6866]">{c.note}</p>}
                     </div>
-                    <span className="text-[#697575] whitespace-nowrap">
+                    <span className="text-[#5E6866] whitespace-nowrap">
                       {formatIndianDateTime(c.createdAt)}
                     </span>
                   </div>
                 ))}
               </div>
-              <div className="pt-2 border-t border-[#EDF2F1] flex items-center gap-2 text-[11px] text-[#697575]">
+              <div className="pt-2 border-t border-[#EFECE4] flex items-center gap-2 text-[11px] text-[#5E6866]">
                 <ShieldAlert className="w-3.5 h-3.5 text-[#116B68]" />
                 <span>Private recipient view — never share this link publicly.</span>
               </div>

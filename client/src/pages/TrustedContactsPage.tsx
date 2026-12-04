@@ -524,14 +524,14 @@ export const TrustedContactsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#202B2B]">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#242B2A]">
               Trusted Contacts &amp; Consent
             </h1>
             <StatusBadge tone="primary" size="sm">
               {contacts.filter((c) => c.isActiveTrusted).length} Active / {contacts.length} Total
             </StatusBadge>
           </div>
-          <p className="text-xs sm:text-sm text-[#697575]">
+          <p className="text-xs sm:text-sm text-[#5E6866]">
             Verify contact email ownership, request explicit invitation consent, and control safety permissions.
           </p>
         </div>
@@ -590,7 +590,7 @@ export const TrustedContactsPage: React.FC = () => {
             const inviting = invitingId === contact.id;
             return (
               <Card key={contact.id} padding="md" className="space-y-4">
-                <CardHeader className="flex items-start justify-between gap-2 pb-3 border-b border-[#EDF2F1]">
+                <CardHeader className="flex items-start justify-between gap-2 pb-3 border-b border-[#EFECE4]">
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <CardTitle>{contact.contactName}</CardTitle>
@@ -606,7 +606,7 @@ export const TrustedContactsPage: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="text-xs text-[#697575] space-y-0.5">
+                    <div className="text-xs text-[#5E6866] space-y-0.5">
                       <p className="truncate">{contact.email || 'No email set'}</p>
                       <p>{contact.phoneNumber}</p>
                     </div>
@@ -637,7 +637,7 @@ export const TrustedContactsPage: React.FC = () => {
                   <div className="flex items-center gap-1 flex-shrink-0">
                     <a
                       href={`tel:${contact.phoneNumber}`}
-                      className="p-2 rounded-lg border border-[#DCE3E2] text-[#116B68] hover:bg-[#DCEFEB]/60 transition-colors"
+                      className="p-2 rounded-lg border border-[#E5E0D5] text-[#116B68] hover:bg-[#E8F0EB]/60 transition-colors"
                       title={`Call ${contact.contactName}`}
                       aria-label={`Call ${contact.contactName}`}
                     >
@@ -646,7 +646,7 @@ export const TrustedContactsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => openEditModal(contact)}
-                      className="p-2 rounded-lg border border-[#DCE3E2] text-[#202B2B] hover:bg-[#F6F8F8] transition-colors"
+                      className="p-2 rounded-lg border border-[#E5E0D5] text-[#242B2A] hover:bg-[#FAF8F3] transition-colors"
                       title={`Edit ${contact.contactName}`}
                       aria-label={`Edit ${contact.contactName}`}
                     >
@@ -655,7 +655,7 @@ export const TrustedContactsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(contact)}
-                      className="p-2 rounded-lg border border-[#DCE3E2] text-[#697575] hover:text-[#B91C1C] hover:border-[#F5C2C2] transition-colors"
+                      className="p-2 rounded-lg border border-[#E5E0D5] text-[#5E6866] hover:text-[#B91C1C] hover:border-[#F5C2C2] transition-colors"
                       title={`Remove ${contact.contactName}`}
                       aria-label={`Remove ${contact.contactName}`}
                     >
@@ -666,11 +666,11 @@ export const TrustedContactsPage: React.FC = () => {
 
                 {/* Consent & Permission Controls */}
                 <div className="space-y-2 text-xs">
-                  <p className="font-semibold text-[#202B2B]">
+                  <p className="font-semibold text-[#242B2A]">
                     Permission Controls {!contact.isActiveTrusted && '(Inactive until verified & accepted)'}
                   </p>
 
-                  <label className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] cursor-pointer">
+                  <label className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] cursor-pointer">
                     <span>May receive emergency notifications</span>
                     <input
                       type="checkbox"
@@ -681,7 +681,7 @@ export const TrustedContactsPage: React.FC = () => {
                     />
                   </label>
 
-                  <label className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] cursor-pointer">
+                  <label className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] cursor-pointer">
                     <span>May receive journey updates</span>
                     <input
                       type="checkbox"
@@ -692,7 +692,7 @@ export const TrustedContactsPage: React.FC = () => {
                     />
                   </label>
 
-                  <label className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] cursor-pointer">
+                  <label className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] cursor-pointer">
                     <span>May view shared journey location</span>
                     <input
                       type="checkbox"
@@ -703,7 +703,7 @@ export const TrustedContactsPage: React.FC = () => {
                     />
                   </label>
 
-                  <label className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] cursor-pointer">
+                  <label className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] cursor-pointer">
                     <span>
                       Emergency SMS alerts{' '}
                       {!contact.phoneVerified && '(verify mobile via OTP first)'}
@@ -719,7 +719,7 @@ export const TrustedContactsPage: React.FC = () => {
                 </div>
 
                 {/* Verification & Invitation Actions */}
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#EDF2F1]">
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#EFECE4]">
                   {!contact.emailVerified ? (
                     <Button
                       size="sm"
@@ -837,7 +837,7 @@ export const TrustedContactsPage: React.FC = () => {
           />
 
           <div className="space-y-2 pt-1 text-xs">
-            <p className="font-semibold text-[#202B2B]">Permitted Information Scope</p>
+            <p className="font-semibold text-[#242B2A]">Permitted Information Scope</p>
             <label className="flex items-center gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
@@ -908,7 +908,7 @@ export const TrustedContactsPage: React.FC = () => {
                 ? `Resend Code in ${otpCooldown}s`
                 : 'Send Verification Code'}
             </Button>
-            <span className="text-[11px] text-[#697575] inline-flex items-center gap-1">
+            <span className="text-[11px] text-[#5E6866] inline-flex items-center gap-1">
               <ShieldAlert className="w-3.5 h-3.5" />
               Expires in 10 min &bull; Max 5 attempts
             </span>
@@ -1015,14 +1015,14 @@ export const TrustedContactsPage: React.FC = () => {
                 />
               </div>
             ) : (
-              <div className="p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] flex items-center justify-between gap-2 text-xs">
+              <div className="p-3 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] flex items-center justify-between gap-2 text-xs">
                 <div>
-                  <span className="text-[#697575] block">
+                  <span className="text-[#5E6866] block">
                     {phoneOtpChallengeActive && phoneOtpMaskedPhone
                       ? 'OTP Destination (Masked)'
                       : 'Destination Mobile (+91 / E.164)'}
                   </span>
-                  <span className="font-mono font-semibold text-[#202B2B]">
+                  <span className="font-mono font-semibold text-[#242B2A]">
                     {phoneOtpChallengeActive && phoneOtpMaskedPhone
                       ? phoneOtpMaskedPhone
                       : phoneOtpNumberInput}
@@ -1038,7 +1038,7 @@ export const TrustedContactsPage: React.FC = () => {
               </div>
             )}
 
-            <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] text-xs cursor-pointer">
+            <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] text-xs cursor-pointer">
               <input
                 type="checkbox"
                 checked={phoneOtpConsent}
@@ -1081,7 +1081,7 @@ export const TrustedContactsPage: React.FC = () => {
                     ? 'Resend SMS OTP'
                     : 'Send SMS OTP'}
               </Button>
-              <span className="text-[11px] text-[#697575]">
+              <span className="text-[11px] text-[#5E6866]">
                 {phoneOtpAttemptsRemaining !== null
                   ? `${phoneOtpAttemptsRemaining} attempt${
                       phoneOtpAttemptsRemaining === 1 ? '' : 's'

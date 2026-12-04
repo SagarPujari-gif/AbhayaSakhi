@@ -72,12 +72,12 @@ export const ContactInvitationPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F8F8] py-10 px-4">
+    <div className="min-h-screen bg-[#FAF8F3] py-10 px-4">
       <div className="max-w-lg mx-auto space-y-5">
         <div className="flex items-center justify-between">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#697575] hover:text-[#116B68]"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5E6866] hover:text-[#116B68]"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to AbhayaSakhi</span>
@@ -87,14 +87,14 @@ export const ContactInvitationPage: React.FC = () => {
 
         <Card padding="lg" className="space-y-5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#DCEFEB] border border-[#BFDCD6] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-lg bg-[#E8F0EB] border border-[#CDE0D5] flex items-center justify-center">
               <UserCheck className="w-5 h-5 text-[#116B68]" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-[#202B2B]">
+              <h1 className="text-lg font-bold text-[#242B2A]">
                 Trusted Contact Invitation
               </h1>
-              <p className="text-xs text-[#697575]">
+              <p className="text-xs text-[#5E6866]">
                 Explicit consent review before any safety information is shared
               </p>
             </div>
@@ -135,31 +135,31 @@ export const ContactInvitationPage: React.FC = () => {
               />
               <Link
                 to="/"
-                className="w-full inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-lg border border-[#DCE3E2] bg-white text-[#202B2B] text-sm font-medium hover:bg-[#F6F8F8]"
+                className="w-full inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-lg border border-[#E5E0D5] bg-white text-[#242B2A] text-sm font-medium hover:bg-[#FAF8F3]"
               >
                 Return to Home
               </Link>
             </div>
           ) : (
             <div className="space-y-5">
-              <div className="p-4 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] space-y-2 text-xs sm:text-sm">
-                <p className="text-[#202B2B]">
+              <div className="p-4 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] space-y-2 text-xs sm:text-sm">
+                <p className="text-[#242B2A]">
                   <strong>{invitation.inviterName}</strong> invited you (
                   <strong>{invitation.contactName}</strong>
                   {invitation.relationship ? `, ${invitation.relationship}` : ''}) to act as a{' '}
                   <strong>Trusted Contact</strong> on AbhayaSakhi.
                 </p>
-                <p className="text-xs text-[#697575]">
+                <p className="text-xs text-[#5E6866]">
                   Being a Trusted Contact means you consent to receive safety updates according to the permissions listed below. Accepting or declining is recorded immediately and can be revoked anytime.
                 </p>
               </div>
 
               <div className="space-y-2">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#202B2B]">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#242B2A]">
                   Information Permissions Requested
                 </h2>
                 <div className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between p-2.5 rounded-lg border border-[#DCE3E2]">
+                  <div className="flex items-center justify-between p-2.5 rounded-lg border border-[#E5E0D5]">
                     <span>Emergency SOS notifications</span>
                     <StatusBadge
                       tone={invitation.permissions.canReceiveSos ? 'primary' : 'neutral'}
@@ -168,7 +168,7 @@ export const ContactInvitationPage: React.FC = () => {
                       {invitation.permissions.canReceiveSos ? 'Included' : 'Not Included'}
                     </StatusBadge>
                   </div>
-                  <div className="flex items-center justify-between p-2.5 rounded-lg border border-[#DCE3E2]">
+                  <div className="flex items-center justify-between p-2.5 rounded-lg border border-[#E5E0D5]">
                     <span>Journey check-in updates</span>
                     <StatusBadge
                       tone={invitation.permissions.canViewJourney ? 'primary' : 'neutral'}
@@ -177,7 +177,7 @@ export const ContactInvitationPage: React.FC = () => {
                       {invitation.permissions.canViewJourney ? 'Included' : 'Not Included'}
                     </StatusBadge>
                   </div>
-                  <div className="flex items-center justify-between p-2.5 rounded-lg border border-[#DCE3E2]">
+                  <div className="flex items-center justify-between p-2.5 rounded-lg border border-[#E5E0D5]">
                     <span>Shared journey location visibility</span>
                     <StatusBadge
                       tone={invitation.permissions.canViewLocation ? 'primary' : 'neutral'}
@@ -189,7 +189,7 @@ export const ContactInvitationPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 text-xs text-[#697575]">
+              <div className="flex items-center gap-2 text-xs text-[#5E6866]">
                 <ShieldCheck className="w-4 h-4 text-[#116B68] flex-shrink-0" />
                 <span>
                   This invitation expires on {formatIndianDateTime(invitation.expiresAt)}.

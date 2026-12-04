@@ -36,7 +36,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#202B2B]/45"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#123C38]/40 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -48,11 +48,11 @@ export const Modal: React.FC<ModalProps> = ({
       />
       <div
         className={cn(
-          'relative z-10 w-full bg-white border border-[#DCE3E2] rounded-xl p-6 shadow-[0_12px_28px_-6px_rgba(32,43,43,0.14)] space-y-4',
+          'relative z-10 w-full bg-white border border-[#E5E0D5] rounded-2xl p-6 shadow-[0_20px_44px_-12px_rgba(18,60,56,0.22)] space-y-4',
           maxWidthClass
         )}
       >
-        <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#EDF2F1]">
+        <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#EFECE4]">
           <div className="flex items-center gap-2.5">
             {icon}
             <div>

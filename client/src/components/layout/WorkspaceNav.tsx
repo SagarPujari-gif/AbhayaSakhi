@@ -26,7 +26,7 @@ export const WorkspaceNav: React.FC = () => {
   return (
     <nav
       aria-label="Personal safety workspace navigation"
-      className="bg-white border border-[#DCE3E2] rounded-xl p-1.5 shadow-[0_1px_2px_0_rgba(32,43,43,0.03)] overflow-x-auto"
+      className="bg-white/95 border border-[#E5E0D5] rounded-2xl p-1.5 shadow-[0_1px_3px_rgba(18,60,56,0.04)] overflow-x-auto"
     >
       <div className="flex items-center gap-1 min-w-max">
         {WORKSPACE_LINKS.map((item) => {
@@ -36,14 +36,14 @@ export const WorkspaceNav: React.FC = () => {
               key={item.to}
               to={item.to}
               className={({ isActive }) =>
-                `inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
+                `inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all whitespace-nowrap ${
                   isActive
                     ? item.emergency
-                      ? 'bg-[#FDF2F2] text-[#B91C1C] border border-[#F5C2C2]'
-                      : 'bg-[#DCEFEB] text-[#116B68]'
+                      ? 'bg-[#C93B3B] text-white shadow-xs'
+                      : 'bg-[#123C38] text-white shadow-xs'
                     : item.emergency
-                      ? 'text-[#B91C1C] hover:bg-[#FDF2F2]'
-                      : 'text-[#697575] hover:text-[#202B2B] hover:bg-[#F6F8F8]'
+                      ? 'text-[#B12F2F] hover:bg-[#FDF4F4]'
+                      : 'text-[#5E6866] hover:text-[#242B2A] hover:bg-[#FAF8F3]'
                 }`
               }
             >

@@ -727,14 +727,14 @@ export const EmergencySupportPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#202B2B]">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#242B2A]">
               Emergency SOS Console
             </h1>
             <StatusBadge tone="emergency" size="sm">
               Recipient-Selected Alerts
             </StatusBadge>
           </div>
-          <p className="text-xs sm:text-sm text-[#697575]">
+          <p className="text-xs sm:text-sm text-[#5E6866]">
             Choose exact verified, consenting contacts to notify via email, optionally share coordinates, or use the manual 112 dialer.
           </p>
         </div>
@@ -846,7 +846,7 @@ export const EmergencySupportPage: React.FC = () => {
                       {formatEventStatusLabel(activeEvent.status)}
                     </StatusBadge>
                   </div>
-                  <p className="text-xs text-[#697575]">
+                  <p className="text-xs text-[#5E6866]">
                     Event ID: {activeEvent.id} &bull; Activated:{' '}
                     {formatIndianDateTime(activeEvent.activatedAt)}
                   </p>
@@ -872,13 +872,13 @@ export const EmergencySupportPage: React.FC = () => {
 
               {/* Live Location & Optional 112 Box */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                <div className="p-3.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] space-y-2">
+                <div className="p-3.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="font-semibold text-[#202B2B] flex items-center gap-1.5">
+                    <p className="font-semibold text-[#242B2A] flex items-center gap-1.5">
                       {activeEvent.shareLocation && activeEvent.locationSharingState !== 'STOPPED' ? (
                         <MapPin className="w-4 h-4 text-[#116B68]" />
                       ) : (
-                        <MapPinOff className="w-4 h-4 text-[#697575]" />
+                        <MapPinOff className="w-4 h-4 text-[#5E6866]" />
                       )}
                       <span>Live SOS Location Sharing</span>
                     </p>
@@ -939,7 +939,7 @@ export const EmergencySupportPage: React.FC = () => {
                       {sosGpsMessage && <p className="text-[11px] text-[#116B68]">{sosGpsMessage}</p>}
                     </div>
                   ) : (
-                    <p className="text-[#697575]">
+                    <p className="text-[#5E6866]">
                       {activeEvent.locationSharingState === 'STOPPED'
                         ? 'Location sharing stopped by you and coordinates cleared.'
                         : 'No location coordinates shared in this event.'}
@@ -990,7 +990,7 @@ export const EmergencySupportPage: React.FC = () => {
               </div>
 
               {/* Nearby Verified Helpers (within 1 km) Active Status & Coordination */}
-              <div className="p-3.5 rounded-xl bg-[#F0FDFA] border border-[#BFDCD6] space-y-2.5 text-xs">
+              <div className="p-3.5 rounded-xl bg-[#F0FDFA] border border-[#CDE0D5] space-y-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 font-semibold text-[#116B68]">
                     <HandHeart className="w-4 h-4" />
@@ -1046,7 +1046,7 @@ export const EmergencySupportPage: React.FC = () => {
                         </p>
                         <div className="space-y-1.5 max-h-32 overflow-y-auto">
                           {nearbyHelpRequest.messages.map((m) => (
-                            <div key={m.id} className="p-1.5 rounded bg-[#F6F8F8]">
+                            <div key={m.id} className="p-1.5 rounded bg-[#FAF8F3]">
                               <span className="font-semibold text-[#116B68]">
                                 {m.senderRole === 'OWNER' ? 'You' : `${m.senderLabel} (Helper)`}:
                               </span>{' '}
@@ -1073,7 +1073,7 @@ export const EmergencySupportPage: React.FC = () => {
                         </div>
                       </div>
                     ) : (
-                      <div className="space-y-1 text-[#202B2B]">
+                      <div className="space-y-1 text-[#242B2A]">
                         <p>
                           Alerted <strong>{nearbyHelpRequest.helperNotifiedCount}</strong> verified helper(s) within 1 km (expires{' '}
                           {formatIndianDateTime(nearbyHelpRequest.expiresAt)}).
@@ -1101,12 +1101,12 @@ export const EmergencySupportPage: React.FC = () => {
 
               {/* Per-Recipient Delivery & Acknowledgement Statuses */}
               <div className="space-y-2.5">
-                <h3 className="text-sm font-semibold text-[#202B2B]">
+                <h3 className="text-sm font-semibold text-[#242B2A]">
                   Selected Recipients ({activeEvent.recipients?.length ?? 0})
                 </h3>
 
                 {(activeEvent.recipients?.length ?? 0) === 0 ? (
-                  <p className="text-xs text-[#697575]">
+                  <p className="text-xs text-[#5E6866]">
                     No trusted contacts were selected for this event (112 dial workflow only).
                   </p>
                 ) : (
@@ -1114,11 +1114,11 @@ export const EmergencySupportPage: React.FC = () => {
                     {(activeEvent.recipients ?? []).map((rec) => (
                       <div
                         key={rec.id}
-                        className="p-3.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                        className="p-3.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                       >
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-semibold text-[#202B2B]">
+                            <span className="font-semibold text-[#242B2A]">
                               {rec.contactName}
                               {rec.relationship ? ` (${rec.relationship})` : ''}
                             </span>
@@ -1167,7 +1167,7 @@ export const EmergencySupportPage: React.FC = () => {
                               {rec.realtimeAttemptCount ?? 0}
                             </StatusBadge>
                           </div>
-                          <p className="text-[#697575]">
+                          <p className="text-[#5E6866]">
                             {rec.email}
                             {rec.phoneNumber ? ` • ${rec.phoneNumber}` : ''}
                             {rec.socketDeliveredAt
@@ -1203,7 +1203,7 @@ export const EmergencySupportPage: React.FC = () => {
                           {rec.phoneNumber && (
                             <a
                               href={`tel:${rec.phoneNumber}`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#DCE3E2] bg-white text-[#116B68] font-medium hover:border-[#116B68]"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#E5E0D5] bg-white text-[#116B68] font-medium hover:border-[#116B68]"
                             >
                               <PhoneCall className="w-3.5 h-3.5" />
                               <span>Call</span>
@@ -1257,8 +1257,8 @@ export const EmergencySupportPage: React.FC = () => {
               </div>
 
               {/* Resolution Bar (Preserves History, Sends Optional Update) */}
-              <div className="pt-4 border-t border-[#EDF2F1] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <label className="flex items-center gap-2 text-xs text-[#202B2B] cursor-pointer">
+              <div className="pt-4 border-t border-[#EFECE4] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <label className="flex items-center gap-2 text-xs text-[#242B2A] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={notifyOnResolve}
@@ -1288,10 +1288,10 @@ export const EmergencySupportPage: React.FC = () => {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               {/* STEP 1: Select Eligible Recipients */}
               <Card padding="lg" className="lg:col-span-7 space-y-5">
-                <CardHeader className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#EDF2F1]">
+                <CardHeader className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#EFECE4]">
                   <div>
                     <CardTitle>Step 1 — Select SOS Recipients</CardTitle>
-                    <p className="text-xs text-[#697575] mt-0.5">
+                    <p className="text-xs text-[#5E6866] mt-0.5">
                       Only verified, consenting contacts with SOS permission can be selected.
                     </p>
                   </div>
@@ -1305,7 +1305,7 @@ export const EmergencySupportPage: React.FC = () => {
 
                 {eligibleContacts.length === 0 ? (
                   <EmptyState
-                    icon={<Users className="w-6 h-6 text-[#697575]" />}
+                    icon={<Users className="w-6 h-6 text-[#5E6866]" />}
                     title="No eligible SOS contacts ready"
                     description="Contacts appear here after email verification, invitation acceptance, and enabling Emergency SOS permission. You can still activate the optional 112 call workflow."
                     action={
@@ -1320,7 +1320,7 @@ export const EmergencySupportPage: React.FC = () => {
                 ) : (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-[#202B2B]">
+                      <span className="font-medium text-[#242B2A]">
                         {selectedIds.length} of {eligibleContacts.length} eligible selected
                       </span>
                       <div className="flex gap-3">
@@ -1334,7 +1334,7 @@ export const EmergencySupportPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setSelectedIds([])}
-                          className="text-[#697575] hover:text-[#202B2B]"
+                          className="text-[#5E6866] hover:text-[#242B2A]"
                         >
                           Clear
                         </button>
@@ -1350,7 +1350,7 @@ export const EmergencySupportPage: React.FC = () => {
                             className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
                               checked
                                 ? 'bg-[#F0FDFA] border-[#116B68]'
-                                : 'bg-white border-[#DCE3E2] hover:bg-[#F6F8F8]'
+                                : 'bg-white border-[#E5E0D5] hover:bg-[#FAF8F3]'
                             }`}
                           >
                             <input
@@ -1361,7 +1361,7 @@ export const EmergencySupportPage: React.FC = () => {
                             />
                             <div className="flex-1 min-w-0 space-y-1 text-xs">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-sm font-semibold text-[#202B2B]">
+                                <span className="text-sm font-semibold text-[#242B2A]">
                                   {contact.contactName}
                                 </span>
                                 {contact.relationship && (
@@ -1373,7 +1373,7 @@ export const EmergencySupportPage: React.FC = () => {
                                   Verified &amp; Consented
                                 </StatusBadge>
                               </div>
-                              <p className="text-[#697575] truncate">{contact.email}</p>
+                              <p className="text-[#5E6866] truncate">{contact.email}</p>
                               <div className="flex flex-wrap gap-1.5 pt-0.5">
                                 <StatusBadge tone="primary" size="sm">
                                   SOS Alert: Email Ready
@@ -1405,17 +1405,17 @@ export const EmergencySupportPage: React.FC = () => {
 
                 {/* Ineligible Contacts Disclosure */}
                 {ineligibleContacts.length > 0 && (
-                  <div className="pt-3 border-t border-[#EDF2F1] space-y-2">
-                    <p className="text-xs font-semibold text-[#697575]">
+                  <div className="pt-3 border-t border-[#EFECE4] space-y-2">
+                    <p className="text-xs font-semibold text-[#5E6866]">
                       Ineligible Contacts ({ineligibleContacts.length} — cannot receive SOS yet)
                     </p>
                     <div className="space-y-1.5">
                       {ineligibleContacts.map((c) => (
                         <div
                           key={c.id}
-                          className="p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] text-xs space-y-0.5"
+                          className="p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] text-xs space-y-0.5"
                         >
-                          <span className="font-medium text-[#202B2B]">
+                          <span className="font-medium text-[#242B2A]">
                             {c.contactName}
                             {c.relationship ? ` (${c.relationship})` : ''}
                           </span>
@@ -1435,8 +1435,8 @@ export const EmergencySupportPage: React.FC = () => {
                   </CardHeader>
 
                   {/* Explicit 2-Choice Location Sharing Consent */}
-                  <div className="p-3.5 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] space-y-2.5 text-xs">
-                    <p className="font-semibold text-[#202B2B]">
+                  <div className="p-3.5 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] space-y-2.5 text-xs">
+                    <p className="font-semibold text-[#242B2A]">
                       Live GPS Location Sharing (Select One) *
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1447,11 +1447,11 @@ export const EmergencySupportPage: React.FC = () => {
                         className={`text-left p-2.5 rounded-lg border transition-colors ${
                           locationChoice === 'SHARE'
                             ? 'bg-[#F0FDFA] border-[#116B68] text-[#116B68]'
-                            : 'bg-white border-[#DCE3E2] text-[#202B2B] hover:border-[#116B68]'
+                            : 'bg-white border-[#E5E0D5] text-[#242B2A] hover:border-[#116B68]'
                         }`}
                       >
                         <span className="font-semibold block">Share my live location</span>
-                        <span className="text-[11px] text-[#697575] block mt-0.5">
+                        <span className="text-[11px] text-[#5E6866] block mt-0.5">
                           Continuously updates only selected contacts permitted to view location.
                         </span>
                       </button>
@@ -1462,12 +1462,12 @@ export const EmergencySupportPage: React.FC = () => {
                         onClick={() => handleSelectLocationChoice('DO_NOT_SHARE')}
                         className={`text-left p-2.5 rounded-lg border transition-colors ${
                           locationChoice === 'DO_NOT_SHARE'
-                            ? 'bg-[#EDF2F1] border-[#475569] text-[#202B2B]'
-                            : 'bg-white border-[#DCE3E2] text-[#697575] hover:border-[#475569]'
+                            ? 'bg-[#EFECE4] border-[#475569] text-[#242B2A]'
+                            : 'bg-white border-[#E5E0D5] text-[#5E6866] hover:border-[#475569]'
                         }`}
                       >
                         <span className="font-semibold block">Do not share my location</span>
-                        <span className="text-[11px] text-[#697575] block mt-0.5">
+                        <span className="text-[11px] text-[#5E6866] block mt-0.5">
                           Send SOS alerts without GPS coordinates.
                         </span>
                       </button>
@@ -1480,7 +1480,7 @@ export const EmergencySupportPage: React.FC = () => {
                   </div>
 
                   {/* Optional Request Help from Nearby Verified Helpers (within 1 km) */}
-                  <div className="p-3.5 rounded-xl bg-[#F0FDFA] border border-[#BFDCD6] space-y-2 text-xs">
+                  <div className="p-3.5 rounded-xl bg-[#F0FDFA] border border-[#CDE0D5] space-y-2 text-xs">
                     <label className="flex items-start gap-2.5 cursor-pointer">
                       <input
                         type="checkbox"
@@ -1504,7 +1504,7 @@ export const EmergencySupportPage: React.FC = () => {
                     </label>
 
                     {requestNearbyHelpers && (
-                      <div className="pl-6 space-y-1.5 pt-1 border-t border-[#BFDCD6]">
+                      <div className="pl-6 space-y-1.5 pt-1 border-t border-[#CDE0D5]">
                         <label className="flex items-start gap-2 cursor-pointer">
                           <input
                             type="checkbox"
@@ -1512,7 +1512,7 @@ export const EmergencySupportPage: React.FC = () => {
                             onChange={(e) => setNearbyConsentAccepted(e.target.checked)}
                             className="mt-0.5 h-3.5 w-3.5"
                           />
-                          <span className="font-medium text-[#202B2B]">
+                          <span className="font-medium text-[#242B2A]">
                             I explicitly consent to request help within 1 km (never implies police/112 dispatch).
                           </span>
                         </label>
@@ -1589,7 +1589,7 @@ export const EmergencySupportPage: React.FC = () => {
                       <Bell className="w-5 h-5 mr-2" />
                       <span>Activate Emergency SOS (5s Buffer)</span>
                     </Button>
-                    <p className="text-[11px] text-center text-[#697575]">
+                    <p className="text-[11px] text-center text-[#5E6866]">
                       Starts a 5-second false-alarm safeguard countdown before sending any emails.
                     </p>
                   </div>
@@ -1599,7 +1599,7 @@ export const EmergencySupportPage: React.FC = () => {
                 <Card padding="md" className="space-y-3">
                   <div className="flex items-center gap-2">
                     <ShieldAlert className="w-4 h-4 text-[#E65D5D]" />
-                    <h3 className="text-sm font-semibold text-[#202B2B]">
+                    <h3 className="text-sm font-semibold text-[#242B2A]">
                       Official Helplines (Manual Device Dial)
                     </h3>
                   </div>
@@ -1608,9 +1608,9 @@ export const EmergencySupportPage: React.FC = () => {
                       <a
                         key={line.number}
                         href={`tel:${line.number}`}
-                        className="flex items-center justify-between p-2.5 rounded-lg border border-[#DCE3E2] hover:border-[#116B68] transition-colors"
+                        className="flex items-center justify-between p-2.5 rounded-lg border border-[#E5E0D5] hover:border-[#116B68] transition-colors"
                       >
-                        <span className="text-[#202B2B] font-medium">{line.label}</span>
+                        <span className="text-[#242B2A] font-medium">{line.label}</span>
                         <span className="font-bold text-[#B91C1C]">{line.number}</span>
                       </a>
                     ))}
@@ -1630,14 +1630,14 @@ export const EmergencySupportPage: React.FC = () => {
                 <History className="w-5 h-5 text-[#116B68]" />
                 <CardTitle>Emergency History</CardTitle>
               </div>
-              <span className="text-xs text-[#697575]">
+              <span className="text-xs text-[#5E6866]">
                 {history.length} {history.length === 1 ? 'record' : 'records'}
               </span>
             </CardHeader>
 
             {history.length === 0 ? (
               <EmptyState
-                icon={<ShieldCheck className="w-6 h-6 text-[#697575]" />}
+                icon={<ShieldCheck className="w-6 h-6 text-[#5E6866]" />}
                 title="No emergency SOS events recorded"
                 description="Activated, cancelled, and resolved Emergency SOS events and per-recipient delivery outcomes will appear here."
               />
@@ -1646,7 +1646,7 @@ export const EmergencySupportPage: React.FC = () => {
                 {history.map((ev) => (
                   <div
                     key={ev.id}
-                    className="p-4 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] space-y-2.5 text-xs"
+                    className="p-4 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] space-y-2.5 text-xs"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -1662,22 +1662,22 @@ export const EmergencySupportPage: React.FC = () => {
                           {ev.shareLocation ? 'Location Shared' : 'No Location'}
                         </StatusBadge>
                       </div>
-                      <span className="text-[#697575] inline-flex items-center gap-1">
+                      <span className="text-[#5E6866] inline-flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5" />
                         {formatIndianDateTime(ev.activatedAt)}
                       </span>
                     </div>
 
-                    <p className="text-[11px] text-[#697575] font-mono">ID: {ev.id}</p>
+                    <p className="text-[11px] text-[#5E6866] font-mono">ID: {ev.id}</p>
 
                     {(ev.recipients?.length ?? 0) > 0 && (
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         {(ev.recipients ?? []).map((r) => (
                           <span
                             key={r.id}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-[#DCE3E2] text-[11px]"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-[#E5E0D5] text-[11px]"
                           >
-                            <span className="font-medium text-[#202B2B]">{r.contactName}:</span>
+                            <span className="font-medium text-[#242B2A]">{r.contactName}:</span>
                             <StatusBadge tone={recipientStatusTone(r.deliveryStatus)} size="sm">
                               {formatEmailStatusLabel(r.deliveryStatus)}
                             </StatusBadge>

@@ -210,9 +210,12 @@ export const DashboardPage: React.FC = () => {
       <WorkspaceNav />
 
       {/* Welcome & Verification Header */}
-      <Card padding="md" className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <Card
+        padding="md"
+        className="bg-[#123C38] text-[#FAF8F3] border-[#1E544E] shadow-[0_14px_34px_-14px_rgba(18,60,56,0.45)] flex flex-col md:flex-row md:items-center justify-between gap-4"
+      >
         <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden bg-[#DCEFEB] text-[#116B68] flex items-center justify-center font-semibold text-base sm:text-lg border border-[#BFDCD6] flex-shrink-0">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden bg-[#1D524C] text-[#D8C5A0] flex items-center justify-center font-semibold text-base sm:text-lg border-2 border-[#D8C5A0]/70 flex-shrink-0">
             {displayUser?.profilePhotoUrl ? (
               <img
                 src={displayUser.profilePhotoUrl}
@@ -225,7 +228,7 @@ export const DashboardPage: React.FC = () => {
           </div>
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-lg sm:text-2xl font-bold text-[#202B2B] truncate">
+              <h1 className="font-display text-xl sm:text-2xl lg:text-[1.75rem] font-semibold text-white truncate">
                 Welcome, {displayUser?.fullName}
               </h1>
               <RoleBadge role={displayUser?.role} size="sm" />
@@ -233,7 +236,7 @@ export const DashboardPage: React.FC = () => {
                 {displayUser?.isVerified ? 'Email Verified' : 'Pending Verification'}
               </StatusBadge>
             </div>
-            <p className="text-xs sm:text-sm text-[#697575] truncate">
+            <p className="text-xs sm:text-sm text-[#D5E1DD] truncate">
               {displayUser?.email}
               {displayUser?.emailVerifiedAt
                 ? ` • Verified ${formatIndianDate(displayUser.emailVerifiedAt)}`
@@ -255,16 +258,16 @@ export const DashboardPage: React.FC = () => {
 
           <Link
             to="/profile"
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg border border-[#DCE3E2] bg-white text-[#202B2B] text-xs sm:text-sm font-medium hover:bg-[#F6F8F8] transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl border border-white/20 bg-white/10 text-white text-xs sm:text-sm font-medium hover:bg-white/20 transition-colors"
           >
-            <UserIcon className="w-4 h-4 text-[#116B68]" />
+            <UserIcon className="w-4 h-4 text-[#D8C5A0]" />
             <span>Profile</span>
           </Link>
 
           {isAdmin && (
             <Link
               to="/admin"
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg border border-[#BFDCD6] bg-[#DCEFEB] text-[#116B68] text-xs sm:text-sm font-medium hover:bg-[#C8E4DF] transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg border border-[#CDE0D5] bg-[#E8F0EB] text-[#116B68] text-xs sm:text-sm font-medium hover:bg-[#C8E4DF] transition-colors"
             >
               <Shield className="w-4 h-4" />
               <span>Admin Portal</span>
@@ -333,7 +336,7 @@ export const DashboardPage: React.FC = () => {
               />
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <p className="text-sm font-semibold text-[#202B2B]">
+                  <p className="text-sm font-semibold text-[#242B2A]">
                     {activeJourney.status === 'DRAFT'
                       ? 'Draft Journey'
                       : activeJourney.status === 'ESCALATED'
@@ -375,7 +378,7 @@ export const DashboardPage: React.FC = () => {
                     </StatusBadge>
                   )}
                 </div>
-                <p className="text-xs text-[#697575]">
+                <p className="text-xs text-[#5E6866]">
                   {isOverdue
                     ? `Overdue by ${formatRemaining(remainingMs)}`
                     : `Next check-in in ${formatRemaining(remainingMs)}`}
@@ -430,7 +433,7 @@ export const DashboardPage: React.FC = () => {
                     <div className="w-9 h-9 rounded-lg bg-[#FDF2F2] border border-[#F5C2C2] flex items-center justify-center">
                       <Bell className="w-5 h-5 text-[#E65D5D]" />
                     </div>
-                    <h2 className="text-base sm:text-lg font-semibold text-[#202B2B]">
+                    <h2 className="text-base sm:text-lg font-semibold text-[#242B2A]">
                       Emergency SOS
                     </h2>
                   </div>
@@ -439,7 +442,7 @@ export const DashboardPage: React.FC = () => {
                   </StatusBadge>
                 </div>
 
-                <p className="text-xs sm:text-sm text-[#697575] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#5E6866] leading-relaxed">
                   Select verified, consenting trusted contacts ({eligibleSosCount} currently eligible), optionally share coordinates, or use the manual 112 dialer after a 5-second safeguard.
                 </p>
               </div>
@@ -480,10 +483,10 @@ export const DashboardPage: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-lg bg-[#DCEFEB] border border-[#BFDCD6] flex items-center justify-center">
+                    <div className="w-9 h-9 rounded-lg bg-[#E8F0EB] border border-[#CDE0D5] flex items-center justify-center">
                       <Navigation className="w-5 h-5 text-[#116B68]" />
                     </div>
-                    <h2 className="text-base sm:text-lg font-semibold text-[#202B2B]">
+                    <h2 className="text-base sm:text-lg font-semibold text-[#242B2A]">
                       Journey Guardian
                     </h2>
                   </div>
@@ -512,18 +515,18 @@ export const DashboardPage: React.FC = () => {
                 </div>
 
                 {activeJourney ? (
-                  <div className="p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] text-xs space-y-1">
-                    <p className="font-semibold text-[#202B2B]">
+                  <div className="p-3 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] text-xs space-y-1">
+                    <p className="font-semibold text-[#242B2A]">
                       Destination: {activeJourney.destinationLabel}
                     </p>
-                    <p className="text-[#697575]">
+                    <p className="text-[#5E6866]">
                       Status: {activeJourney.status} &bull; GPS:{' '}
                       {activeJourney.sharingState ?? 'OFF'} &bull; ETA:{' '}
                       {formatIndianDateTime(activeJourney.estimatedArrivalAt)}
                     </p>
                   </div>
                 ) : (
-                  <p className="text-xs sm:text-sm text-[#697575] leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#5E6866] leading-relaxed">
                     Create a monitored journey, select verified trusted contacts, share live browser GPS updates with explicit consent, and trigger missed-ETA escalation alerts.
                   </p>
                 )}
@@ -552,7 +555,7 @@ export const DashboardPage: React.FC = () => {
                   )}
                   <Link
                     to="/journey-guardian"
-                    className="inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-lg border border-[#DCE3E2] bg-white text-[#202B2B] text-sm font-medium hover:bg-[#F6F8F8] transition-colors"
+                    className="inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-lg border border-[#E5E0D5] bg-white text-[#242B2A] text-sm font-medium hover:bg-[#FAF8F3] transition-colors"
                   >
                     {activeJourney ? 'View Details' : 'History'}
                   </Link>
@@ -572,10 +575,10 @@ export const DashboardPage: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-lg bg-[#DCEFEB] border border-[#BFDCD6] flex items-center justify-center">
+                    <div className="w-9 h-9 rounded-lg bg-[#E8F0EB] border border-[#CDE0D5] flex items-center justify-center">
                       <Users className="w-5 h-5 text-[#116B68]" />
                     </div>
-                    <h2 className="text-base sm:text-lg font-semibold text-[#202B2B]">
+                    <h2 className="text-base sm:text-lg font-semibold text-[#242B2A]">
                       Trusted Contacts
                     </h2>
                   </div>
@@ -585,28 +588,28 @@ export const DashboardPage: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
-                    <span className="text-[#697575] block">Total Contacts</span>
-                    <span className="text-base font-bold text-[#202B2B]">
+                  <div className="p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
+                    <span className="text-[#5E6866] block">Total Contacts</span>
+                    <span className="text-base font-bold text-[#242B2A]">
                       {overview?.contactStats?.total ?? contacts.length}
                     </span>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
-                    <span className="text-[#697575] block">Verified Emails</span>
+                  <div className="p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
+                    <span className="text-[#5E6866] block">Verified Emails</span>
                     <span className="text-base font-bold text-[#116B68]">
                       {overview?.contactStats?.verified ??
                         contacts.filter((c) => c.emailVerified).length}
                     </span>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
-                    <span className="text-[#697575] block">Pending Invites</span>
+                  <div className="p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
+                    <span className="text-[#5E6866] block">Pending Invites</span>
                     <span className="text-base font-bold text-[#B45309]">
                       {overview?.contactStats?.pendingInvitations ??
                         contacts.filter((c) => c.invitationStatus === 'PENDING').length}
                     </span>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
-                    <span className="text-[#697575] block">SOS Permitted</span>
+                  <div className="p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
+                    <span className="text-[#5E6866] block">SOS Permitted</span>
                     <span className="text-base font-bold text-[#B91C1C]">
                       {overview?.contactStats?.emergencyPermitted ??
                         contacts.filter((c) => c.canReceiveSos).length}
@@ -615,7 +618,7 @@ export const DashboardPage: React.FC = () => {
                 </div>
 
                 {contacts.length === 0 ? (
-                  <p className="text-xs sm:text-sm text-[#697575] leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#5E6866] leading-relaxed">
                     No trusted contacts added yet. Add contacts, verify their email, and request invitation consent.
                   </p>
                 ) : (
@@ -623,14 +626,14 @@ export const DashboardPage: React.FC = () => {
                     {contacts.slice(0, 2).map((c) => (
                       <div
                         key={c.id}
-                        className="flex items-center justify-between p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] text-xs"
+                        className="flex items-center justify-between p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] text-xs"
                       >
                         <div className="min-w-0">
-                          <p className="font-semibold text-[#202B2B] truncate">
+                          <p className="font-semibold text-[#242B2A] truncate">
                             {c.contactName}
                             {c.relationship ? ` (${c.relationship})` : ''}
                           </p>
-                          <p className="text-[#697575] truncate">
+                          <p className="text-[#5E6866] truncate">
                             {c.email || c.phoneNumber} &bull; Invite: {c.invitationStatus}
                           </p>
                         </div>
@@ -653,7 +656,7 @@ export const DashboardPage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   to="/trusted-contacts"
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-lg bg-[#DCEFEB]/75 border border-[#BFDCD6] text-[#116B68] text-sm font-semibold hover:bg-[#DCEFEB] transition-colors"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-lg bg-[#E8F0EB]/75 border border-[#CDE0D5] text-[#116B68] text-sm font-semibold hover:bg-[#E8F0EB] transition-colors"
                 >
                   <span>
                     {contacts.length === 0 ? 'Add Trusted Contact' : 'Manage Contacts & Permissions'}
@@ -668,10 +671,10 @@ export const DashboardPage: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-lg bg-[#DCEFEB] border border-[#BFDCD6] flex items-center justify-center">
+                    <div className="w-9 h-9 rounded-lg bg-[#E8F0EB] border border-[#CDE0D5] flex items-center justify-center">
                       <Map className="w-5 h-5 text-[#116B68]" />
                     </div>
-                    <h2 className="text-base sm:text-lg font-semibold text-[#202B2B]">
+                    <h2 className="text-base sm:text-lg font-semibold text-[#242B2A]">
                       Community Safety
                     </h2>
                   </div>
@@ -680,7 +683,7 @@ export const DashboardPage: React.FC = () => {
                   </StatusBadge>
                 </div>
 
-                <p className="text-xs sm:text-sm text-[#697575] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#5E6866] leading-relaxed">
                   Explore the interactive OpenStreetMap Safety Intelligence Map, inspect OSM public facilities, view community-submitted concerns vs. moderator-reviewed findings, or request a Safe Exit route.
                 </p>
               </div>
@@ -695,7 +698,7 @@ export const DashboardPage: React.FC = () => {
                 </Link>
                 <Link
                   to="/safety-map?view=report"
-                  className="flex-1 inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-lg border border-[#BFDCD6] bg-[#DCEFEB]/65 text-[#116B68] text-sm font-semibold hover:bg-[#DCEFEB] transition-colors"
+                  className="flex-1 inline-flex items-center justify-center min-h-[42px] px-4 py-2 rounded-lg border border-[#CDE0D5] bg-[#E8F0EB]/65 text-[#116B68] text-sm font-semibold hover:bg-[#E8F0EB] transition-colors"
                 >
                   Report Concern
                 </Link>
@@ -722,7 +725,7 @@ export const DashboardPage: React.FC = () => {
                         className={`px-2 py-1 rounded-md font-medium transition-colors ${
                           activityFilter === cat
                             ? 'bg-[#116B68] text-white'
-                            : 'bg-[#F6F8F8] text-[#697575] hover:text-[#202B2B]'
+                            : 'bg-[#FAF8F3] text-[#5E6866] hover:text-[#242B2A]'
                         }`}
                       >
                         {cat === 'ALL'
@@ -736,7 +739,7 @@ export const DashboardPage: React.FC = () => {
 
               {filteredActivities.length === 0 ? (
                 <EmptyState
-                  icon={<Activity className="w-6 h-6 text-[#697575]" />}
+                  icon={<Activity className="w-6 h-6 text-[#5E6866]" />}
                   title={
                     activityFilter === 'ALL'
                       ? 'No safety workspace activity recorded yet'
@@ -745,7 +748,7 @@ export const DashboardPage: React.FC = () => {
                   description="Your real account updates, journey check-ins, contact changes, and privacy updates appear here as you use AbhayaSakhi."
                 />
               ) : (
-                <div className="divide-y divide-[#EDF2F1]">
+                <div className="divide-y divide-[#EFECE4]">
                   {filteredActivities.map((item) => (
                     <div
                       key={item.id}
@@ -753,14 +756,14 @@ export const DashboardPage: React.FC = () => {
                     >
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-medium text-[#202B2B]">{item.title}</span>
+                          <span className="font-medium text-[#242B2A]">{item.title}</span>
                           <StatusBadge tone="neutral" size="sm">
                             {item.category}
                           </StatusBadge>
                         </div>
-                        {item.detail && <p className="text-xs text-[#697575]">{item.detail}</p>}
+                        {item.detail && <p className="text-xs text-[#5E6866]">{item.detail}</p>}
                       </div>
-                      <span className="text-xs text-[#697575] whitespace-nowrap">
+                      <span className="text-xs text-[#5E6866] whitespace-nowrap">
                         {formatIndianDateTime(item.createdAt)}
                       </span>
                     </div>
@@ -776,9 +779,9 @@ export const DashboardPage: React.FC = () => {
                 <CardTitle>Privacy &amp; Account Shortcuts</CardTitle>
               </CardHeader>
 
-              <div className="p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] space-y-2 text-xs">
+              <div className="p-3 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] space-y-2 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-[#697575]">Location Consent</span>
+                  <span className="text-[#5E6866]">Location Consent</span>
                   <StatusBadge
                     tone={privacy?.locationPermissionGranted ? 'success' : 'neutral'}
                     size="sm"
@@ -787,8 +790,8 @@ export const DashboardPage: React.FC = () => {
                   </StatusBadge>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#697575]">Phone Number</span>
-                  <span className="font-medium text-[#202B2B]">
+                  <span className="text-[#5E6866]">Phone Number</span>
+                  <span className="font-medium text-[#242B2A]">
                     {displayUser?.phoneNumber || 'Not set'}
                   </span>
                 </div>
@@ -797,46 +800,46 @@ export const DashboardPage: React.FC = () => {
               <div className="space-y-2 text-xs sm:text-sm">
                 <Link
                   to="/profile"
-                  className="flex items-center justify-between p-2.5 rounded-lg border border-[#DCE3E2] hover:border-[#116B68] hover:bg-[#F6F8F8] transition-colors"
+                  className="flex items-center justify-between p-2.5 rounded-lg border border-[#E5E0D5] hover:border-[#116B68] hover:bg-[#FAF8F3] transition-colors"
                 >
-                  <span className="inline-flex items-center gap-2 font-medium text-[#202B2B]">
+                  <span className="inline-flex items-center gap-2 font-medium text-[#242B2A]">
                     <UserIcon className="w-4 h-4 text-[#116B68]" />
                     <span>Profile &amp; Account Settings</span>
                   </span>
-                  <ArrowRight className="w-4 h-4 text-[#697575]" />
+                  <ArrowRight className="w-4 h-4 text-[#5E6866]" />
                 </Link>
 
                 <Link
                   to="/privacy#permissions"
-                  className="flex items-center justify-between p-2.5 rounded-lg border border-[#DCE3E2] hover:border-[#116B68] hover:bg-[#F6F8F8] transition-colors"
+                  className="flex items-center justify-between p-2.5 rounded-lg border border-[#E5E0D5] hover:border-[#116B68] hover:bg-[#FAF8F3] transition-colors"
                 >
-                  <span className="inline-flex items-center gap-2 font-medium text-[#202B2B]">
+                  <span className="inline-flex items-center gap-2 font-medium text-[#242B2A]">
                     <SlidersHorizontal className="w-4 h-4 text-[#116B68]" />
                     <span>Location-Sharing Permissions</span>
                   </span>
-                  <ArrowRight className="w-4 h-4 text-[#697575]" />
+                  <ArrowRight className="w-4 h-4 text-[#5E6866]" />
                 </Link>
 
                 <Link
                   to="/privacy"
-                  className="flex items-center justify-between p-2.5 rounded-lg border border-[#DCE3E2] hover:border-[#116B68] hover:bg-[#F6F8F8] transition-colors"
+                  className="flex items-center justify-between p-2.5 rounded-lg border border-[#E5E0D5] hover:border-[#116B68] hover:bg-[#FAF8F3] transition-colors"
                 >
-                  <span className="inline-flex items-center gap-2 font-medium text-[#202B2B]">
+                  <span className="inline-flex items-center gap-2 font-medium text-[#242B2A]">
                     <Shield className="w-4 h-4 text-[#116B68]" />
                     <span>Privacy Settings &amp; Controls</span>
                   </span>
-                  <ArrowRight className="w-4 h-4 text-[#697575]" />
+                  <ArrowRight className="w-4 h-4 text-[#5E6866]" />
                 </Link>
 
                 <Link
                   to="/trusted-contacts"
-                  className="flex items-center justify-between p-2.5 rounded-lg border border-[#DCE3E2] hover:border-[#116B68] hover:bg-[#F6F8F8] transition-colors"
+                  className="flex items-center justify-between p-2.5 rounded-lg border border-[#E5E0D5] hover:border-[#116B68] hover:bg-[#FAF8F3] transition-colors"
                 >
-                  <span className="inline-flex items-center gap-2 font-medium text-[#202B2B]">
+                  <span className="inline-flex items-center gap-2 font-medium text-[#242B2A]">
                     <Users className="w-4 h-4 text-[#116B68]" />
                     <span>Trusted Contacts ({contacts.length})</span>
                   </span>
-                  <ArrowRight className="w-4 h-4 text-[#697575]" />
+                  <ArrowRight className="w-4 h-4 text-[#5E6866]" />
                 </Link>
               </div>
             </Card>

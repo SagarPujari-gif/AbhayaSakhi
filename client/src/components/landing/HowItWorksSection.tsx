@@ -55,17 +55,17 @@ export const HowItWorksSection: React.FC = () => {
   return (
     <section
       id="how-it-works"
-      className="bg-[#F6F8F8] border-b border-[#DCE3E2] py-14 sm:py-20"
+      className="bg-white border-b border-[#E5E0D5] py-16 sm:py-24"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-        <div className="max-w-2xl space-y-2.5">
-          <StatusBadge tone="primary" size="md">
+        <div className="max-w-2xl space-y-3">
+          <StatusBadge tone="info" size="md">
             How It Works
           </StatusBadge>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#202B2B]">
+          <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#123C38]">
             Four clear steps from verified setup to everyday safety.
           </h2>
-          <p className="text-sm sm:text-base text-[#697575]">
+          <p className="text-sm sm:text-base text-[#5E6866]">
             Follow each step directly to configure your account, review privacy controls, use commute tools, or inspect the community map.
           </p>
         </div>

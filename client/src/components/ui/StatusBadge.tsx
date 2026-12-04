@@ -12,12 +12,12 @@ export interface StatusBadgeProps {
 }
 
 const toneClasses: Record<StatusTone, string> = {
-  primary: 'bg-[#DCEFEB] text-[#116B68] border-[#BFDCD6]',
-  info: 'bg-[#F6F8F8] text-[#116B68] border-[#BFDCD6]',
-  success: 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]',
-  warning: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
-  emergency: 'bg-[#FDF2F2] text-[#B91C1C] border-[#F5C2C2]',
-  neutral: 'bg-[#F6F8F8] text-[#697575] border-[#DCE3E2]',
+  primary: 'bg-[#E8F0EB] text-[#123C38] border-[#CDE0D5]',
+  info: 'bg-[#FAF8F3] text-[#116B68] border-[#D8C5A0]',
+  success: 'bg-[#EFF8F3] text-[#157347] border-[#BCE3CC]',
+  warning: 'bg-[#FEF9EC] text-[#A16207] border-[#F6DFA2]',
+  emergency: 'bg-[#FDF4F4] text-[#B12F2F] border-[#F2CCCC]',
+  neutral: 'bg-[#FAF8F3] text-[#5E6866] border-[#E5E0D5]',
 };
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({

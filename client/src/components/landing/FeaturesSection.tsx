@@ -20,16 +20,16 @@ export const FeaturesSection: React.FC = () => {
   const { isAuthenticated } = useAuth();
 
   return (
-    <section id="features" className="bg-white border-b border-[#DCE3E2] py-14 sm:py-20">
+    <section id="features" className="bg-[#FAF8F3] border-b border-[#E5E0D5] py-16 sm:py-24">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-        <div className="max-w-2xl space-y-2.5">
-          <StatusBadge tone="primary" size="md">
+        <div className="max-w-2xl space-y-3">
+          <StatusBadge tone="info" size="md">
             Our Features
           </StatusBadge>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#202B2B]">
+          <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#123C38]">
             One companion. Multiple layers of safety.
           </h2>
-          <p className="text-sm sm:text-base text-[#697575] leading-relaxed">
+          <p className="text-sm sm:text-base text-[#5E6866] leading-relaxed">
             Personal emergency readiness, proactive commute check-ins, community hazard visibility, and civic infrastructure tracking organized clearly.
           </p>
         </div>

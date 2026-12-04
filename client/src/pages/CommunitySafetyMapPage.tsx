@@ -116,7 +116,7 @@ const CATEGORY_META: Record<
     label: 'Crowded Commuter Hub',
     short: 'Hub',
     color: '#116B68',
-    bg: '#DCEFEB',
+    bg: '#E8F0EB',
   },
 };
 
@@ -1068,8 +1068,8 @@ export const CommunitySafetyMapPage: React.FC = () => {
           zIndexOffset: isSelected ? 600 : 120,
           popupHtml: `<div>
             <div style="font-weight:700;color:#116B68;margin-bottom:2px;">${escapeHtml(meta.label)}</div>
-            <div style="font-weight:600;color:#202B2B;">${escapeHtml(rep.title)}</div>
-            <div style="color:#697575;margin-top:2px;">Area: ${escapeHtml(rep.areaLabel)}</div>
+            <div style="font-weight:600;color:#242B2A;">${escapeHtml(rep.title)}</div>
+            <div style="color:#5E6866;margin-top:2px;">Area: ${escapeHtml(rep.areaLabel)}</div>
             <div style="margin-top:4px;font-size:11px;font-weight:600;color:${
               rep.isReviewed ? '#15803D' : '#B45309'
             };">${escapeHtml(mod.label)}</div>
@@ -1114,14 +1114,14 @@ export const CommunitySafetyMapPage: React.FC = () => {
             zIndexOffset: 95,
             popupHtml: `<div style="min-width:170px;">
               <div style="font-weight:700;color:${meta.color};">${escapeHtml(meta.label)}</div>
-              <div style="font-weight:600;color:#202B2B;">${escapeHtml(f.name)}</div>
+              <div style="font-weight:600;color:#242B2A;">${escapeHtml(f.name)}</div>
               ${f.address ? `<div style="font-size:11px;color:#475569;margin-top:2px;">${escapeHtml(f.address)}</div>` : ''}
               ${
                 typeof f.distanceMeters === 'number'
                   ? `<div style="font-size:11px;color:#0F766E;font-weight:600;margin-top:2px;">${escapeHtml(formatDistanceLabel(f.distanceMeters))}</div>`
                   : ''
               }
-              <div style="font-size:10px;color:#697575;margin-top:2px;">OpenStreetMap Facility (Unverified)</div>
+              <div style="font-size:10px;color:#5E6866;margin-top:2px;">OpenStreetMap Facility (Unverified)</div>
             </div>`,
             onClick: () => {
               setSelectedReport(null);
@@ -1248,7 +1248,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                   OpenStreetMap Place (Unverified)
                 </StatusBadge>
               </div>
-              <h2 className="text-sm font-bold text-[#202B2B] mt-1">
+              <h2 className="text-sm font-bold text-[#242B2A] mt-1">
                 {selectedFacility.name}
               </h2>
               <p className="text-xs text-[#0F766E] font-semibold">
@@ -1258,12 +1258,12 @@ export const CommunitySafetyMapPage: React.FC = () => {
                 {selectedFacility.address || 'Street address not listed on OpenStreetMap.'}
               </p>
               {selectedFacility.openingHours && (
-                <p className="text-[11px] text-[#697575]">
+                <p className="text-[11px] text-[#5E6866]">
                   Hours: {selectedFacility.openingHours}
                 </p>
               )}
               {selectedFacility.operator && (
-                <p className="text-[11px] text-[#697575]">
+                <p className="text-[11px] text-[#5E6866]">
                   Operator: {selectedFacility.operator}
                 </p>
               )}
@@ -1271,7 +1271,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setSelectedFacility(null)}
-              className="p-1.5 text-[#697575] hover:text-[#202B2B]"
+              className="p-1.5 text-[#5E6866] hover:text-[#242B2A]"
               aria-label="Close facility details"
             >
               <X className="w-4 h-4" />
@@ -1283,7 +1283,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
               href={`https://www.openstreetmap.org/directions?to=${selectedFacility.lat}%2C${selectedFacility.lng}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#116B68] bg-white text-[#116B68] text-xs font-semibold hover:bg-[#DCEFEB]"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#116B68] bg-white text-[#116B68] text-xs font-semibold hover:bg-[#E8F0EB]"
             >
               <Navigation className="w-3.5 h-3.5" />
               <span>Directions (OSM)</span>
@@ -1324,8 +1324,8 @@ export const CommunitySafetyMapPage: React.FC = () => {
                   {mod.label}
                 </StatusBadge>
               </div>
-              <h2 className="text-sm font-bold text-[#202B2B] pt-1">{selectedReport.title}</h2>
-              <p className="text-xs text-[#697575]">
+              <h2 className="text-sm font-bold text-[#242B2A] pt-1">{selectedReport.title}</h2>
+              <p className="text-xs text-[#5E6866]">
                 Area: <strong>{selectedReport.areaLabel}</strong> &bull;{' '}
                 {formatIndianDateTime(selectedReport.reportedAt)}
               </p>
@@ -1333,24 +1333,24 @@ export const CommunitySafetyMapPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setSelectedReport(null)}
-              className="p-1.5 text-[#697575] hover:text-[#202B2B]"
+              className="p-1.5 text-[#5E6866] hover:text-[#242B2A]"
               aria-label="Close details"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <p className="text-xs text-[#202B2B] leading-relaxed bg-[#F6F8F8] border border-[#DCE3E2] rounded-lg p-2.5">
+          <p className="text-xs text-[#242B2A] leading-relaxed bg-[#FAF8F3] border border-[#E5E0D5] rounded-lg p-2.5">
             {selectedReport.description}
           </p>
 
-          <div className="text-xs space-y-1 bg-[#F0FDFA] border border-[#BFDCD6] rounded-lg p-2.5">
+          <div className="text-xs space-y-1 bg-[#F0FDFA] border border-[#CDE0D5] rounded-lg p-2.5">
             <p className="font-semibold text-[#116B68] flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Safety Guidance &amp; Verification</span>
             </p>
-            <p className="text-[#202B2B]">{selectedReport.safetyGuidance}</p>
-            <p className="text-[11px] text-[#697575]">{mod.detail}</p>
+            <p className="text-[#242B2A]">{selectedReport.safetyGuidance}</p>
+            <p className="text-[11px] text-[#5E6866]">{mod.detail}</p>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -1383,8 +1383,8 @@ export const CommunitySafetyMapPage: React.FC = () => {
           </div>
 
           {isStaffModerator && (
-            <div className="pt-2 border-t border-[#EDF2F1] space-y-1.5 text-xs">
-              <p className="font-semibold text-[#202B2B]">Moderator Actions:</p>
+            <div className="pt-2 border-t border-[#EFECE4] space-y-1.5 text-xs">
+              <p className="font-semibold text-[#242B2A]">Moderator Actions:</p>
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
@@ -1398,7 +1398,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                     key={st}
                     type="button"
                     onClick={() => void handleModerateReport(selectedReport.id, st)}
-                    className="px-2 py-1 rounded border border-[#DCE3E2] bg-white hover:border-[#116B68] text-[11px] font-medium"
+                    className="px-2 py-1 rounded border border-[#E5E0D5] bg-white hover:border-[#116B68] text-[11px] font-medium"
                   >
                     {st.replace(/_/g, ' ')}
                   </button>
@@ -1414,16 +1414,16 @@ export const CommunitySafetyMapPage: React.FC = () => {
   };
 
   return (
-    <div className="bg-[#F6F8F8] min-h-screen">
+    <div className="bg-[#FAF8F3] min-h-screen">
       <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-5 space-y-3.5">
         {isAuthenticated && <WorkspaceNav />}
 
         {/* Compact Intelligence Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white border border-[#DCE3E2] rounded-2xl px-4 py-3 shadow-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white border border-[#E5E0D5] rounded-2xl px-4 py-3 shadow-xs">
           <div className="space-y-0.5">
             <div className="flex items-center gap-2 flex-wrap">
               <MapIcon className="w-5 h-5 text-[#116B68]" />
-              <h1 className="text-lg sm:text-xl font-bold text-[#202B2B]">
+              <h1 className="text-lg sm:text-xl font-bold text-[#242B2A]">
                 Abhaya Safety Intelligence Map
               </h1>
               <StatusBadge tone="primary" size="sm">
@@ -1433,7 +1433,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                 {providerBadgeLabel}
               </StatusBadge>
             </div>
-            <p className="text-xs text-[#697575]">
+            <p className="text-xs text-[#5E6866]">
               Public infrastructure observations reviewed before publication — unapproved submissions remain private to their submitter &amp; moderators, and personal journeys are never shown here.
             </p>
           </div>
@@ -1508,15 +1508,15 @@ export const CommunitySafetyMapPage: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
                     <form
                       onSubmit={handleSearchPlaces}
-                      className="relative flex-1 min-w-[200px] max-w-md flex items-center bg-white/95 border border-[#DCE3E2] rounded-xl shadow-sm overflow-hidden"
+                      className="relative flex-1 min-w-[200px] max-w-md flex items-center bg-white/95 border border-[#E5E0D5] rounded-xl shadow-sm overflow-hidden"
                     >
-                      <Search className="w-4 h-4 text-[#697575] ml-3 flex-shrink-0" />
+                      <Search className="w-4 h-4 text-[#5E6866] ml-3 flex-shrink-0" />
                       <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search place, road, metro, landmark..."
-                        className="w-full px-2.5 py-2.5 sm:py-2 text-xs sm:text-sm text-[#202B2B] bg-transparent focus:outline-none"
+                        className="w-full px-2.5 py-2.5 sm:py-2 text-xs sm:text-sm text-[#242B2A] bg-transparent focus:outline-none"
                       />
                       {searchQuery && (
                         <button
@@ -1525,7 +1525,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                             setSearchQuery('');
                             setSearchResults([]);
                           }}
-                          className="px-1.5 text-[#697575] hover:text-[#202B2B]"
+                          className="px-1.5 text-[#5E6866] hover:text-[#242B2A]"
                           aria-label="Clear search"
                         >
                           <X className="w-3.5 h-3.5" />
@@ -1565,7 +1565,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                       className={`inline-flex items-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl border text-xs font-semibold shadow-sm transition-colors ${
                         showLayerPopover || showFacilitiesLayer || showDensityLayer
                           ? 'bg-white/95 border-[#1D4ED8] text-[#1D4ED8]'
-                          : 'bg-white/95 border-[#DCE3E2] text-[#202B2B] hover:bg-[#F6F8F8]'
+                          : 'bg-white/95 border-[#E5E0D5] text-[#242B2A] hover:bg-[#FAF8F3]'
                       }`}
                     >
                       <Layers className="w-3.5 h-3.5" />
@@ -1575,7 +1575,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setMobileFiltersOpen((v) => !v)}
-                      className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/95 border border-[#DCE3E2] text-xs font-semibold text-[#202B2B] shadow-sm"
+                      className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/95 border border-[#E5E0D5] text-xs font-semibold text-[#242B2A] shadow-sm"
                     >
                       <Filter className="w-3.5 h-3.5 text-[#116B68]" />
                       <span>Filters</span>
@@ -1597,9 +1597,9 @@ export const CommunitySafetyMapPage: React.FC = () => {
                   </div>
 
                   {searchResults.length > 0 && (
-                    <div className="pointer-events-auto max-w-md bg-white border border-[#DCE3E2] rounded-xl shadow-lg divide-y divide-[#EDF2F1] overflow-hidden text-xs">
+                    <div className="pointer-events-auto max-w-md bg-white border border-[#E5E0D5] rounded-xl shadow-lg divide-y divide-[#EFECE4] overflow-hidden text-xs">
                       {searchProviderLabel && (
-                        <div className="px-3 py-1.5 bg-[#F6F8F8] text-[10px] font-semibold uppercase tracking-wide text-[#697575]">
+                        <div className="px-3 py-1.5 bg-[#FAF8F3] text-[10px] font-semibold uppercase tracking-wide text-[#5E6866]">
                           Suggestions via {searchProviderLabel}
                         </div>
                       )}
@@ -1608,7 +1608,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                           key={res.placeId}
                           type="button"
                           onClick={() => handlePickSearchResult(res)}
-                          className="w-full text-left px-3 py-2.5 hover:bg-[#F0FDFA] text-[#202B2B] flex items-center justify-between gap-2"
+                          className="w-full text-left px-3 py-2.5 hover:bg-[#F0FDFA] text-[#242B2A] flex items-center justify-between gap-2"
                         >
                           <span className="truncate">{res.displayName}</span>
                           <span className="text-[10px] uppercase text-[#116B68] font-semibold flex-shrink-0">
@@ -1620,13 +1620,13 @@ export const CommunitySafetyMapPage: React.FC = () => {
                   )}
 
                   {showLayerPopover && (
-                    <div className="pointer-events-auto max-w-md bg-white border border-[#DCE3E2] rounded-xl shadow-lg p-3 space-y-2.5 text-xs">
+                    <div className="pointer-events-auto max-w-md bg-white border border-[#E5E0D5] rounded-xl shadow-lg p-3 space-y-2.5 text-xs">
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-[#202B2B]">Map Layers</span>
+                        <span className="font-bold text-[#242B2A]">Map Layers</span>
                         <button
                           type="button"
                           onClick={() => setShowLayerPopover(false)}
-                          className="text-[#697575] hover:text-[#202B2B]"
+                          className="text-[#5E6866] hover:text-[#242B2A]"
                           aria-label="Close layers menu"
                         >
                           <X className="w-4 h-4" />
@@ -1639,9 +1639,9 @@ export const CommunitySafetyMapPage: React.FC = () => {
                           onClick={() =>
                             setTileStyle((s) => (s === 'primary' ? 'fallback' : 'primary'))
                           }
-                          className="flex items-center justify-between px-2.5 py-2 rounded-lg border border-[#DCE3E2] bg-[#F6F8F8] hover:border-[#116B68] text-left"
+                          className="flex items-center justify-between px-2.5 py-2 rounded-lg border border-[#E5E0D5] bg-[#FAF8F3] hover:border-[#116B68] text-left"
                         >
-                          <span className="font-medium text-[#202B2B]">Road Style</span>
+                          <span className="font-medium text-[#242B2A]">Road Style</span>
                           <span className="text-[10px] font-semibold text-[#116B68]">
                             {tileStyle === 'primary' ? 'OSM Std' : 'OSM HOT'}
                           </span>
@@ -1653,7 +1653,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                           className={`flex items-center justify-between px-2.5 py-2 rounded-lg border text-left ${
                             showReviewedLayer
                               ? 'bg-[#F0FDFA] border-[#116B68] text-[#116B68]'
-                              : 'bg-white border-[#DCE3E2] text-[#697575]'
+                              : 'bg-white border-[#E5E0D5] text-[#5E6866]'
                           }`}
                         >
                           <span className="font-medium">Moderator Reviewed</span>
@@ -1669,7 +1669,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                             className={`flex items-center justify-between px-2.5 py-2 rounded-lg border text-left ${
                               showConcernsLayer
                                 ? 'bg-[#FFFBEB] border-[#F59E0B] text-[#B45309]'
-                                : 'bg-white border-[#DCE3E2] text-[#697575]'
+                                : 'bg-white border-[#E5E0D5] text-[#5E6866]'
                             }`}
                           >
                             <span className="font-medium">
@@ -1687,7 +1687,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                           className={`flex items-center justify-between px-2.5 py-2 rounded-lg border text-left ${
                             showDensityLayer
                               ? 'bg-[#FFF7ED] border-[#EA580C] text-[#C2410C]'
-                              : 'bg-white border-[#DCE3E2] text-[#697575]'
+                              : 'bg-white border-[#E5E0D5] text-[#5E6866]'
                           }`}
                         >
                           <span className="font-medium">Area Density (&ge;3)</span>
@@ -1697,7 +1697,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                         </button>
                       </div>
 
-                      <div className="pt-2 border-t border-[#EDF2F1] space-y-1.5">
+                      <div className="pt-2 border-t border-[#EFECE4] space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <button
                             type="button"
@@ -1705,7 +1705,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                             className={`flex-1 flex items-center justify-between px-2.5 py-2 rounded-lg border text-left ${
                               showFacilitiesLayer
                                 ? 'bg-[#EFF6FF] border-[#2563EB] text-[#1D4ED8]'
-                                : 'bg-white border-[#DCE3E2] text-[#202B2B]'
+                                : 'bg-white border-[#E5E0D5] text-[#242B2A]'
                             }`}
                           >
                             <span className="inline-flex items-center gap-1.5 font-medium">
@@ -1729,14 +1729,14 @@ export const CommunitySafetyMapPage: React.FC = () => {
                                 type="button"
                                 onClick={handleRetryFacilities}
                                 disabled={isLoadingFacilities}
-                                className="px-2.5 py-2 rounded-lg border border-[#DCE3E2] bg-white hover:bg-[#F6F8F8] text-[#116B68] font-semibold"
+                                className="px-2.5 py-2 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#FAF8F3] text-[#116B68] font-semibold"
                               >
                                 Retry
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setShowFacilityInfo((v) => !v)}
-                                className="p-2 rounded-lg border border-[#DCE3E2] bg-white hover:bg-[#F6F8F8] text-[#697575]"
+                                className="p-2 rounded-lg border border-[#E5E0D5] bg-white hover:bg-[#FAF8F3] text-[#5E6866]"
                                 aria-label="Infrastructure layer status and info"
                               >
                                 <Info className="w-3.5 h-3.5" />
@@ -1746,7 +1746,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                         </div>
 
                         {showFacilitiesLayer && showFacilityInfo && (
-                          <p className="text-[11px] text-[#697575] bg-[#F6F8F8] border border-[#DCE3E2] rounded-lg px-2.5 py-2 leading-relaxed">
+                          <p className="text-[11px] text-[#5E6866] bg-[#FAF8F3] border border-[#E5E0D5] rounded-lg px-2.5 py-2 leading-relaxed">
                             {facilityNotice ||
                               'Displays real OpenStreetMap police stations, hospitals, pharmacies, and transit stops near map center.'}
                           </p>
@@ -1754,7 +1754,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                       </div>
 
                       {activeRoute && (
-                        <div className="pt-2 border-t border-[#EDF2F1] flex items-center justify-between text-[11px]">
+                        <div className="pt-2 border-t border-[#EFECE4] flex items-center justify-between text-[11px]">
                           <span className="font-semibold text-[#0369A1]">
                             Active Route: {(activeRoute.distanceMeters / 1000).toFixed(2)} km
                           </span>
@@ -1785,7 +1785,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                       className={`px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold border shadow-xs transition-colors ${
                         selectedFacilityKinds.length === 0
                           ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                          : 'bg-white/95 border-[#DCE3E2] text-[#202B2B] hover:border-[#1D4ED8]'
+                          : 'bg-white/95 border-[#E5E0D5] text-[#242B2A] hover:border-[#1D4ED8]'
                       }`}
                     >
                       All Public Places ({facilityCategoryCounts.total})
@@ -1806,7 +1806,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                           className={`px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold border shadow-xs transition-colors ${
                             isSelected
                               ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                              : 'bg-white/95 border-[#DCE3E2] text-[#202B2B] hover:border-[#1D4ED8]'
+                              : 'bg-white/95 border-[#E5E0D5] text-[#242B2A] hover:border-[#1D4ED8]'
                           }`}
                         >
                           {FACILITY_PALETTE[kind].shortLabel} ({count})
@@ -1828,7 +1828,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                       aria-label="Nearby places distance radius"
                       value={String(facilityRadiusMeters)}
                       onChange={(e) => setFacilityRadiusMeters(Number(e.target.value))}
-                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#DCE3E2] text-[#202B2B] shadow-xs"
+                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#E5E0D5] text-[#242B2A] shadow-xs"
                     >
                       {FACILITY_RADIUS_OPTIONS.map((opt) => (
                         <option key={opt.value} value={String(opt.value)}>
@@ -1841,7 +1841,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                       aria-label="Community concern category filter"
                       value={categoryFilter}
                       onChange={(e) => setCategoryFilter(e.target.value)}
-                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#DCE3E2] text-[#202B2B] shadow-xs"
+                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#E5E0D5] text-[#242B2A] shadow-xs"
                     >
                       {categoryOptions.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -1858,7 +1858,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                           e.target.value as 'ALL_VISIBLE' | 'COMMUNITY_CONCERN' | 'MODERATOR_REVIEWED'
                         )
                       }
-                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#DCE3E2] text-[#202B2B] shadow-xs"
+                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#E5E0D5] text-[#242B2A] shadow-xs"
                     >
                       <option value="ALL_VISIBLE">All Visible</option>
                       <option value="MODERATOR_REVIEWED">Moderator Reviewed Only</option>
@@ -1875,7 +1875,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                       onChange={(e) =>
                         setDaysFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))
                       }
-                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#DCE3E2] text-[#202B2B] shadow-xs"
+                      className="px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-semibold bg-white/95 border border-[#E5E0D5] text-[#242B2A] shadow-xs"
                     >
                       <option value="ALL">All Dates</option>
                       <option value="7">Last 7 Days</option>
@@ -1886,13 +1886,13 @@ export const CommunitySafetyMapPage: React.FC = () => {
                 </div>
               }
               bottomLeftOverlay={
-                <div className="pointer-events-auto hidden sm:flex flex-wrap items-center gap-2.5 bg-white/95 border border-[#DCE3E2] rounded-xl px-3 py-1.5 text-[11px] shadow-sm">
-                  <span className="inline-flex items-center gap-1.5 text-[#202B2B] font-medium">
+                <div className="pointer-events-auto hidden sm:flex flex-wrap items-center gap-2.5 bg-white/95 border border-[#E5E0D5] rounded-xl px-3 py-1.5 text-[11px] shadow-sm">
+                  <span className="inline-flex items-center gap-1.5 text-[#242B2A] font-medium">
                     <span className="w-2.5 h-2.5 rounded-full bg-[#15803D]" />
                     Verified Finding
                   </span>
                   {(isAuthenticated || isStaffModerator) && (
-                    <span className="inline-flex items-center gap-1.5 text-[#202B2B] font-medium">
+                    <span className="inline-flex items-center gap-1.5 text-[#242B2A] font-medium">
                       <span className="w-2.5 h-2.5 rounded-full bg-[#EA580C]" />
                       {isStaffModerator ? 'Pending Moderation' : 'Your Pending Report'}
                     </span>
@@ -1931,20 +1931,20 @@ export const CommunitySafetyMapPage: React.FC = () => {
           {/* DESKTOP INSPECTOR PANEL */}
           <div className="w-full lg:w-[390px] flex-shrink-0 flex flex-col gap-3 lg:max-h-[720px] lg:overflow-y-auto">
             {/* Evidence Standard Notice */}
-            <div className="p-3.5 rounded-2xl bg-white border border-[#DCE3E2] text-xs space-y-1">
+            <div className="p-3.5 rounded-2xl bg-white border border-[#E5E0D5] text-xs space-y-1">
               <div className="flex items-center gap-1.5 font-semibold text-[#116B68]">
                 <ShieldAlert className="w-4 h-4 flex-shrink-0" />
                 <span>Abhaya Evidence Standard</span>
               </div>
-              <p className="text-[#697575] leading-relaxed">
+              <p className="text-[#5E6866] leading-relaxed">
                 Public map pins display moderator-reviewed infrastructure reports only. Reporter identities and exact personal coordinates are never published.
               </p>
             </div>
 
             {/* Origin & Destination Route Planner (Real OSRM Walking Route) */}
-            <Card padding="md" className="space-y-3 border border-[#DCE3E2]">
+            <Card padding="md" className="space-y-3 border border-[#E5E0D5]">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-[#202B2B] inline-flex items-center gap-1.5">
+                <h2 className="text-sm font-semibold text-[#242B2A] inline-flex items-center gap-1.5">
                   <Route className="w-4 h-4 text-[#116B68]" />
                   <span>Walking Route Planner (OSRM)</span>
                 </h2>
@@ -1962,7 +1962,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
               <div className="space-y-2 text-xs">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label htmlFor="routeOrigin" className="font-medium text-[#202B2B]">
+                    <label htmlFor="routeOrigin" className="font-medium text-[#242B2A]">
                       Origin
                     </label>
                     <div className="flex items-center gap-2">
@@ -1993,7 +1993,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                         setRouteOriginPoint(null);
                       }}
                       placeholder="Starting stop, street, landmark..."
-                      className="flex-1 rounded-lg border border-[#DCE3E2] px-2.5 py-1.5 text-xs text-[#202B2B]"
+                      className="flex-1 rounded-lg border border-[#E5E0D5] px-2.5 py-1.5 text-xs text-[#242B2A]"
                     />
                     <Button
                       type="button"
@@ -2006,7 +2006,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                     </Button>
                   </div>
                   {routeOriginResults.length > 0 && (
-                    <div className="rounded-lg border border-[#DCE3E2] bg-[#F6F8F8] divide-y divide-[#EDF2F1] max-h-28 overflow-y-auto">
+                    <div className="rounded-lg border border-[#E5E0D5] bg-[#FAF8F3] divide-y divide-[#EFECE4] max-h-28 overflow-y-auto">
                       {routeOriginResults.map((place) => (
                         <button
                           key={`ro-${place.placeId}`}
@@ -2028,7 +2028,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label htmlFor="routeDest" className="font-medium text-[#202B2B]">
+                    <label htmlFor="routeDest" className="font-medium text-[#242B2A]">
                       Destination
                     </label>
                     <button
@@ -2049,7 +2049,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                         setRouteDestPoint(null);
                       }}
                       placeholder="Destination metro, station, campus..."
-                      className="flex-1 rounded-lg border border-[#DCE3E2] px-2.5 py-1.5 text-xs text-[#202B2B]"
+                      className="flex-1 rounded-lg border border-[#E5E0D5] px-2.5 py-1.5 text-xs text-[#242B2A]"
                     />
                     <Button
                       type="button"
@@ -2062,7 +2062,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                     </Button>
                   </div>
                   {routeDestResults.length > 0 && (
-                    <div className="rounded-lg border border-[#DCE3E2] bg-[#F6F8F8] divide-y divide-[#EDF2F1] max-h-28 overflow-y-auto">
+                    <div className="rounded-lg border border-[#E5E0D5] bg-[#FAF8F3] divide-y divide-[#EFECE4] max-h-28 overflow-y-auto">
                       {routeDestResults.map((place) => (
                         <button
                           key={`rd-${place.placeId}`}
@@ -2108,19 +2108,19 @@ export const CommunitySafetyMapPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleClearRoute}
-                    className="text-[#697575] hover:text-[#202B2B]"
+                    className="text-[#5E6866] hover:text-[#242B2A]"
                     aria-label="Clear route"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <p className="font-semibold text-[#202B2B]">{routeTargetLabel}</p>
+                <p className="font-semibold text-[#242B2A]">{routeTargetLabel}</p>
                 <p className="text-[#0369A1] font-medium">
                   {(activeRoute.distanceMeters / 1000).toFixed(2)} km &bull; ~
                   {Math.max(1, Math.round(activeRoute.durationSeconds / 60))} min walk (
                   {activeRoute.provider})
                 </p>
-                <p className="text-[11px] text-[#697575]">{activeRoute.disclaimer}</p>
+                <p className="text-[11px] text-[#5E6866]">{activeRoute.disclaimer}</p>
               </Card>
             )}
 
@@ -2132,9 +2132,9 @@ export const CommunitySafetyMapPage: React.FC = () => {
             )}
 
             {/* NEARBY PUBLIC PLACES DISCOVERY PANEL (OpenStreetMap Overpass) */}
-            <Card padding="md" className="space-y-3 border border-[#DCE3E2]">
+            <Card padding="md" className="space-y-3 border border-[#E5E0D5]">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-[#202B2B] inline-flex items-center gap-1.5">
+                <h2 className="text-sm font-semibold text-[#242B2A] inline-flex items-center gap-1.5">
                   <Building2 className="w-4 h-4 text-[#1D4ED8]" />
                   <span>Nearby Public Places ({filteredFacilities.length})</span>
                 </h2>
@@ -2148,7 +2148,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                 </button>
               </div>
 
-              <p className="text-[11px] text-[#697575]">
+              <p className="text-[11px] text-[#5E6866]">
                 OpenStreetMap civic &amp; commercial locations within{' '}
                 <strong>{(facilityRadiusMeters / 1000).toFixed(1)} km</strong> — not certified verified safe zones or emergency partners.
                 {facilityFetchedAt && (
@@ -2186,7 +2186,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
               {isLoadingFacilities ? (
                 <LoadingState label="Querying OpenStreetMap places..." />
               ) : !facilityAnchor && !userLocation ? (
-                <div className="p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] text-xs space-y-2">
+                <div className="p-3 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] text-xs space-y-2">
                   <p className="text-[#475569]">
                     Click <strong>Use My GPS</strong> or search any area and press <strong>Find Places Here</strong> to list nearby bus stops, police stations, hospitals, pharmacies, toilets, metro/rail, petrol pumps, and public buildings.
                   </p>
@@ -2202,7 +2202,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                 </div>
               ) : filteredFacilities.length === 0 ? (
                 <EmptyState
-                  icon={<Building2 className="w-5 h-5 text-[#697575]" />}
+                  icon={<Building2 className="w-5 h-5 text-[#5E6866]" />}
                   title="No matching public places here"
                   description="Increase distance radius, switch category filter, or scan a different neighborhood."
                   action={
@@ -2220,7 +2220,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                   }
                 />
               ) : (
-                <div className="divide-y divide-[#EDF2F1] max-h-64 overflow-y-auto text-xs">
+                <div className="divide-y divide-[#EFECE4] max-h-64 overflow-y-auto text-xs">
                   {filteredFacilities.map((f) => {
                     const meta = FACILITY_PALETTE[f.kind];
                     return (
@@ -2233,7 +2233,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                               setSelectedFacility(f);
                               panOrFlyTo(f.lat, f.lng, 16);
                             }}
-                            className="text-left font-semibold text-[#202B2B] hover:text-[#116B68] leading-snug"
+                            className="text-left font-semibold text-[#242B2A] hover:text-[#116B68] leading-snug"
                           >
                             {f.name}
                           </button>
@@ -2244,7 +2244,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                             {meta.shortLabel}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#697575]">
+                        <p className="text-[11px] text-[#5E6866]">
                           {typeof f.distanceMeters === 'number'
                             ? `${formatDistanceLabel(f.distanceMeters)} • `
                             : ''}
@@ -2277,7 +2277,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
             {/* Report List / Honest Empty State */}
             <Card padding="md" className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-[#202B2B]">
+                <h2 className="text-sm font-semibold text-[#242B2A]">
                   Visible Reports ({visibleReports.length})
                 </h2>
                 {(categoryFilter !== 'ALL' ||
@@ -2308,7 +2308,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                 <LoadingState label="Loading community reports..." />
               ) : visibleReports.length === 0 ? (
                 <EmptyState
-                  icon={<AlertTriangle className="w-5 h-5 text-[#697575]" />}
+                  icon={<AlertTriangle className="w-5 h-5 text-[#5E6866]" />}
                   title="0 visible reports match filters"
                   description="Only moderator-verified reports (and your own pending items when signed in) appear here. Submit a concern or adjust filters."
                   action={
@@ -2323,7 +2323,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                   }
                 />
               ) : (
-                <div className="divide-y divide-[#EDF2F1] max-h-64 overflow-y-auto text-xs">
+                <div className="divide-y divide-[#EFECE4] max-h-64 overflow-y-auto text-xs">
                   {visibleReports.map((r) => {
                     const mod = formatModerationLabel(r.moderationStatus, r.isOwner);
                     return (
@@ -2336,16 +2336,16 @@ export const CommunitySafetyMapPage: React.FC = () => {
                           panOrFlyTo(r.lat, r.lng, 16);
                         }}
                         className={`w-full text-left py-2.5 px-2 rounded-lg transition-colors space-y-1 ${
-                          selectedReport?.id === r.id ? 'bg-[#F0FDFA]' : 'hover:bg-[#F6F8F8]'
+                          selectedReport?.id === r.id ? 'bg-[#F0FDFA]' : 'hover:bg-[#FAF8F3]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#202B2B] truncate">{r.title}</span>
+                          <span className="font-semibold text-[#242B2A] truncate">{r.title}</span>
                           <StatusBadge tone={mod.tone} size="sm">
                             {r.isReviewed ? 'Reviewed' : r.isOwner ? 'My Pending' : 'In Queue'}
                           </StatusBadge>
                         </div>
-                        <p className="text-[#697575] truncate">
+                        <p className="text-[#5E6866] truncate">
                           {CATEGORY_META[r.category].short} &bull; {r.areaLabel}
                         </p>
                       </button>
@@ -2361,7 +2361,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
       {/* MOBILE BOTTOM-SHEET DETAIL DRAWER */}
       {(selectedReport || selectedFacility) && !isReportOpen && (
         <div className="lg:hidden fixed inset-x-0 bottom-0 z-[500] bg-white border-t-2 border-[#116B68] rounded-t-2xl shadow-2xl p-4 max-h-[65vh] overflow-y-auto">
-          <div className="w-10 h-1 rounded-full bg-[#DCE3E2] mx-auto mb-3" />
+          <div className="w-10 h-1 rounded-full bg-[#E5E0D5] mx-auto mb-3" />
           {renderSelectedDetailCard()}
         </div>
       )}
@@ -2396,14 +2396,14 @@ export const CommunitySafetyMapPage: React.FC = () => {
           <form onSubmit={handleSubmitSafetyReport} className="space-y-4">
             {submitError && <Notification tone="error" message={submitError} />}
 
-            <div className="p-3 rounded-lg bg-[#F0FDFA] border border-[#BFDCD6] text-xs space-y-1">
+            <div className="p-3 rounded-lg bg-[#F0FDFA] border border-[#CDE0D5] text-xs space-y-1">
               <p className="font-semibold text-[#116B68]">
                 Selected Pin Coordinates:{' '}
                 {draftCoords
                   ? `${draftCoords.lat.toFixed(4)}, ${draftCoords.lng.toFixed(4)}`
                   : 'Click anywhere on the map or use Search/Locate Me'}
               </p>
-              <p className="text-[#697575]">
+              <p className="text-[#5E6866]">
                 Privacy rule: describe public streetlights, stops, or pathways only — never name private individuals or share personal phone numbers.
               </p>
             </div>
@@ -2440,7 +2440,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
             />
 
             <div className="space-y-1.5">
-              <label htmlFor="concernDesc" className="block text-sm font-medium text-[#202B2B]">
+              <label htmlFor="concernDesc" className="block text-sm font-medium text-[#242B2A]">
                 Infrastructure Description
               </label>
               <textarea
@@ -2452,7 +2452,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
                 value={draftDesc}
                 onChange={(e) => setDraftDesc(e.target.value)}
                 placeholder="Describe lighting, visibility, broken footpath, or transit waiting issue..."
-                className="w-full rounded-lg border border-[#DCE3E2] px-3 py-2 text-sm text-[#202B2B] focus:outline-none focus:border-[#116B68]"
+                className="w-full rounded-lg border border-[#E5E0D5] px-3 py-2 text-sm text-[#242B2A] focus:outline-none focus:border-[#116B68]"
               />
             </div>
 

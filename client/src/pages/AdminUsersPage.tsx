@@ -149,13 +149,13 @@ export const AdminUsersPage: React.FC = () => {
         <div>
           <Link
             to="/admin"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#697575] hover:text-[#116B68] mb-2"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5E6866] hover:text-[#116B68] mb-2"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Admin Dashboard</span>
           </Link>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#202B2B]">User Management</h1>
-          <p className="text-xs sm:text-sm text-[#697575]">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#242B2A]">User Management</h1>
+          <p className="text-xs sm:text-sm text-[#5E6866]">
             Total registered users: {totalUsers}
           </p>
         </div>
@@ -217,7 +217,7 @@ export const AdminUsersPage: React.FC = () => {
               className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                 selectedRole === r
                   ? 'bg-[#116B68] text-white'
-                  : 'bg-[#F6F8F8] text-[#202B2B] border border-[#DCE3E2] hover:bg-[#DCEFEB]/50'
+                  : 'bg-[#FAF8F3] text-[#242B2A] border border-[#E5E0D5] hover:bg-[#E8F0EB]/50'
               }`}
             >
               {r === 'ALL' ? 'All Roles' : r}
@@ -244,7 +244,7 @@ export const AdminUsersPage: React.FC = () => {
               <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-[#F6F8F8] border-b border-[#DCE3E2] text-xs font-semibold text-[#697575]">
+                    <tr className="bg-[#FAF8F3] border-b border-[#E5E0D5] text-xs font-semibold text-[#5E6866]">
                       <th className="py-3 px-5">User</th>
                       <th className="py-3 px-5">Email</th>
                       <th className="py-3 px-5">Role</th>
@@ -253,14 +253,14 @@ export const AdminUsersPage: React.FC = () => {
                       <th className="py-3 px-5 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#EDF2F1] text-sm">
+                  <tbody className="divide-y divide-[#EFECE4] text-sm">
                     {users.map((u) => {
                       const isSelf = u.id === currentAdmin?.id;
                       return (
-                        <tr key={u.id} className="hover:bg-[#F6F8F8]/70">
+                        <tr key={u.id} className="hover:bg-[#FAF8F3]/70">
                           <td className="py-3.5 px-5">
                             <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-full overflow-hidden bg-[#DCEFEB] text-[#116B68] flex items-center justify-center font-semibold text-xs flex-shrink-0">
+                              <div className="w-8 h-8 rounded-full overflow-hidden bg-[#E8F0EB] text-[#116B68] flex items-center justify-center font-semibold text-xs flex-shrink-0">
                                 {u.profilePhotoUrl ? (
                                   <button
                                     type="button"
@@ -283,7 +283,7 @@ export const AdminUsersPage: React.FC = () => {
                                   <span>{getInitials(u.fullName)}</span>
                                 )}
                               </div>
-                              <div className="font-medium text-[#202B2B] flex items-center gap-1.5">
+                              <div className="font-medium text-[#242B2A] flex items-center gap-1.5">
                                 <span>{u.fullName}</span>
                                 {isSelf && (
                                   <StatusBadge tone="primary" size="sm">
@@ -293,7 +293,7 @@ export const AdminUsersPage: React.FC = () => {
                               </div>
                             </div>
                           </td>
-                          <td className="py-3.5 px-5 text-xs text-[#697575]">{u.email}</td>
+                          <td className="py-3.5 px-5 text-xs text-[#5E6866]">{u.email}</td>
                           <td className="py-3.5 px-5">
                             <RoleBadge role={u.role} size="sm" />
                           </td>
@@ -302,7 +302,7 @@ export const AdminUsersPage: React.FC = () => {
                               {u.isVerified ? 'Verified' : 'Pending'}
                             </StatusBadge>
                           </td>
-                          <td className="py-3.5 px-5 text-xs text-[#697575]">
+                          <td className="py-3.5 px-5 text-xs text-[#5E6866]">
                             {formatIndianDate(u.createdAt)}
                           </td>
                           <td className="py-3.5 px-5 text-right space-x-2 whitespace-nowrap">
@@ -332,14 +332,14 @@ export const AdminUsersPage: React.FC = () => {
               </div>
 
               {/* Mobile View */}
-              <div className="md:hidden divide-y divide-[#EDF2F1]">
+              <div className="md:hidden divide-y divide-[#EFECE4]">
                 {users.map((u) => {
                   const isSelf = u.id === currentAdmin?.id;
                   return (
                     <div key={u.id} className="p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-full overflow-hidden bg-[#DCEFEB] text-[#116B68] flex items-center justify-center font-semibold text-xs flex-shrink-0">
+          <div className="w-9 h-9 rounded-full overflow-hidden bg-[#E8F0EB] text-[#116B68] flex items-center justify-center font-semibold text-xs flex-shrink-0">
                             {u.profilePhotoUrl ? (
                               <button
                                 type="button"
@@ -360,16 +360,16 @@ export const AdminUsersPage: React.FC = () => {
                             )}
                           </div>
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-[#202B2B] truncate">
+                            <p className="text-sm font-medium text-[#242B2A] truncate">
                               {u.fullName} {isSelf && '(You)'}
                             </p>
-                            <p className="text-xs text-[#697575] truncate">{u.email}</p>
+                            <p className="text-xs text-[#5E6866] truncate">{u.email}</p>
                           </div>
                         </div>
                         <RoleBadge role={u.role} size="sm" showIcon={false} />
                       </div>
 
-                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#EDF2F1]">
+                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#EFECE4]">
                         <Button size="sm" variant="outline" onClick={() => setDetailUser(u)}>
                           Details
                         </Button>
@@ -388,7 +388,7 @@ export const AdminUsersPage: React.FC = () => {
               </div>
 
               {pagination.totalPages > 1 && (
-                <div className="px-5 py-3.5 bg-[#F6F8F8] border-t border-[#DCE3E2] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#697575]">
+                <div className="px-5 py-3.5 bg-[#FAF8F3] border-t border-[#E5E0D5] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5E6866]">
                   <span>
                     Page {pagination.page} of {pagination.totalPages} ({totalUsers} users)
                   </span>
@@ -429,49 +429,49 @@ export const AdminUsersPage: React.FC = () => {
           <div className="space-y-4">
             <div className="space-y-2.5 text-xs sm:text-sm">
               <div className="flex justify-between gap-4">
-                <span className="text-[#697575]">Full Name</span>
-                <span className="font-medium text-[#202B2B] text-right">
+                <span className="text-[#5E6866]">Full Name</span>
+                <span className="font-medium text-[#242B2A] text-right">
                   {detailUser.fullName}
                 </span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-[#697575]">Email</span>
-                <span className="text-[#202B2B] text-right break-all">{detailUser.email}</span>
+                <span className="text-[#5E6866]">Email</span>
+                <span className="text-[#242B2A] text-right break-all">{detailUser.email}</span>
               </div>
               <div className="flex justify-between gap-4 items-center">
-                <span className="text-[#697575]">Role</span>
+                <span className="text-[#5E6866]">Role</span>
                 <RoleBadge role={detailUser.role} size="sm" />
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-[#697575]">Phone</span>
-                <span className="text-[#202B2B] text-right">
+                <span className="text-[#5E6866]">Phone</span>
+                <span className="text-[#242B2A] text-right">
                   {detailUser.phoneNumber || 'Not set'}
                 </span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-[#697575]">Email Verified</span>
-                <span className="text-[#202B2B] text-right">
+                <span className="text-[#5E6866]">Email Verified</span>
+                <span className="text-[#242B2A] text-right">
                   {detailUser.isVerified ? 'Yes' : 'No'}
                 </span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-[#697575]">Joined</span>
-                <span className="text-[#202B2B] text-right">
+                <span className="text-[#5E6866]">Joined</span>
+                <span className="text-[#242B2A] text-right">
                   {formatIndianDateTime(detailUser.createdAt)}
                 </span>
               </div>
               {detailUser.bio && (
-                <div className="pt-2 border-t border-[#EDF2F1]">
-                  <span className="text-[#697575] block mb-1 text-xs">Bio</span>
-                  <p className="text-xs text-[#202B2B] bg-[#F6F8F8] border border-[#DCE3E2] rounded-lg p-2.5">
+                <div className="pt-2 border-t border-[#EFECE4]">
+                  <span className="text-[#5E6866] block mb-1 text-xs">Bio</span>
+                  <p className="text-xs text-[#242B2A] bg-[#FAF8F3] border border-[#E5E0D5] rounded-lg p-2.5">
                     {detailUser.bio}
                   </p>
                 </div>
               )}
 
-              <div className="pt-3 border-t border-[#EDF2F1] space-y-2">
+              <div className="pt-3 border-t border-[#EFECE4] space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#697575] text-xs font-medium">Nearby Helper (1 km)</span>
+                  <span className="text-[#5E6866] text-xs font-medium">Nearby Helper (1 km)</span>
                   <StatusBadge
                     tone={
                       detailUser.nearbyHelper?.verificationStatus === 'APPROVED'
@@ -597,8 +597,8 @@ export const AdminUsersPage: React.FC = () => {
                   onClick={() => setNewRole(r)}
                   className={`min-h-[38px] py-2 px-3 rounded-lg border text-xs font-medium transition-colors ${
                     newRole === r
-                      ? 'border-[#116B68] bg-[#DCEFEB] text-[#116B68]'
-                      : 'border-[#DCE3E2] text-[#202B2B] hover:bg-[#F6F8F8]'
+                      ? 'border-[#116B68] bg-[#E8F0EB] text-[#116B68]'
+                      : 'border-[#E5E0D5] text-[#242B2A] hover:bg-[#FAF8F3]'
                   }`}
                 >
                   {r}
@@ -621,22 +621,22 @@ export const AdminUsersPage: React.FC = () => {
       </ConfirmDialog>
       {/* Administrator Messaging & Database Setup Diagnostics (Admin Only) */}
       {channelsStatus && (
-        <Card padding="lg" className="space-y-3 border border-[#DCE3E2]">
+        <Card padding="lg" className="space-y-3 border border-[#E5E0D5]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-[#202B2B]">
+              <h2 className="text-base font-bold text-[#242B2A]">
                 Administrator Channel &amp; Provider Configuration
               </h2>
-              <p className="text-xs text-[#697575]">
+              <p className="text-xs text-[#5E6866]">
                 Server-only provider readiness diagnostics. Ordinary users only see available delivery channels and never see environment setup instructions.
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="p-3 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] space-y-1.5">
+            <div className="p-3 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-[#202B2B]">SMS Gateway ({channelsStatus.sms.provider.toUpperCase()})</span>
+                <span className="font-bold text-[#242B2A]">SMS Gateway ({channelsStatus.sms.provider.toUpperCase()})</span>
                 <StatusBadge
                   tone={channelsStatus.sms.configuredForOtp && channelsStatus.sms.configuredForSos ? 'success' : 'warning'}
                   size="sm"
@@ -647,7 +647,7 @@ export const AdminUsersPage: React.FC = () => {
                 </StatusBadge>
               </div>
               <p className="text-[#475569]">{channelsStatus.sms.reason}</p>
-              <p className="text-[11px] text-[#697575]">{channelsStatus.sms.dltRequirements}</p>
+              <p className="text-[11px] text-[#5E6866]">{channelsStatus.sms.dltRequirements}</p>
               {channelsStatus.sms.missingFields.length > 0 && (
                 <p className="text-[11px] font-mono text-[#92400E]">
                   Missing env vars: {channelsStatus.sms.missingFields.join(', ')}
@@ -655,9 +655,9 @@ export const AdminUsersPage: React.FC = () => {
               )}
             </div>
 
-            <div className="p-3 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] space-y-1.5">
+            <div className="p-3 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-[#202B2B]">Web Push &amp; Migrations 016 / 017</span>
+                <span className="font-bold text-[#242B2A]">Web Push &amp; Migrations 016 / 017</span>
                 <StatusBadge
                   tone={channelsStatus.webPush.activeReady && channelsStatus.nearbyHelpers.schemaReady ? 'success' : 'warning'}
                   size="sm"

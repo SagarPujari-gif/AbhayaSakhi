@@ -212,14 +212,14 @@ export const NearbyHelpPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#202B2B]">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#242B2A]">
               Nearby Verified Helpers (Within 1 km)
             </h1>
             <StatusBadge tone="primary" size="sm">
               Opt-In &amp; Admin Verified
             </StatusBadge>
           </div>
-          <p className="text-xs sm:text-sm text-[#697575]">
+          <p className="text-xs sm:text-sm text-[#5E6866]">
             Strict separation from Trusted Contacts and OpenStreetMap Public Facilities: only approved, available volunteers within 1 km receive redacted help alerts.
           </p>
         </div>
@@ -266,7 +266,7 @@ export const NearbyHelpPage: React.FC = () => {
 
           {/* HELPER OPT-IN & VERIFICATION CARD */}
           <Card padding="lg" className="space-y-4">
-            <CardHeader className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#EDF2F1]">
+            <CardHeader className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#EFECE4]">
               <div className="flex items-center gap-2">
                 <HandHeart className="w-5 h-5 text-[#116B68]" />
                 <CardTitle>Your Verified Helper Participation Status</CardTitle>
@@ -323,14 +323,14 @@ export const NearbyHelpPage: React.FC = () => {
               </p>
             )}
 
-            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F6F8F8] border border-[#DCE3E2] text-xs cursor-pointer">
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] text-xs cursor-pointer">
               <input
                 type="checkbox"
                 checked={consentChecked}
                 onChange={(e) => setConsentChecked(e.target.checked)}
                 className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#116B68]"
               />
-              <span className="text-[#202B2B]">
+              <span className="text-[#242B2A]">
                 <strong>Helper Participation Consent:</strong> I voluntarily opt in to respond safely to verified nearby emergency requests within 1 km when marked AVAILABLE, and understand my own standby area is used solely for 1 km distance matching and is never shared publicly.
               </span>
             </label>
@@ -344,7 +344,7 @@ export const NearbyHelpPage: React.FC = () => {
               </p>
             )}
             {profile.locationUpdatedAt && (
-              <p className="text-xs text-[#697575]">
+              <p className="text-xs text-[#5E6866]">
                 Last standby GPS check-in: <strong>{formatIndianDateTime(profile.locationUpdatedAt)}</strong>{' '}
                 ({profile.standbyFresh === false ? 'stale — refresh GPS before going AVAILABLE' : 'valid 4 hours while AVAILABLE'})
               </p>
@@ -404,7 +404,7 @@ export const NearbyHelpPage: React.FC = () => {
 
           {/* ACTIVE INCOMING / ACCEPTED NEARBY REQUESTS */}
           <Card padding="lg" className="space-y-4">
-            <CardHeader className="flex items-center justify-between gap-2 pb-2 border-b border-[#EDF2F1]">
+            <CardHeader className="flex items-center justify-between gap-2 pb-2 border-b border-[#EFECE4]">
               <CardTitle>Active Nearby Assistance Requests ({offers.length})</CardTitle>
               <Link
                 to="/emergency-support"
@@ -416,7 +416,7 @@ export const NearbyHelpPage: React.FC = () => {
 
             {offers.length === 0 ? (
               <EmptyState
-                icon={<ShieldCheck className="w-6 h-6 text-[#697575]" />}
+                icon={<ShieldCheck className="w-6 h-6 text-[#5E6866]" />}
                 title="No active nearby requests for your account"
                 description={
                   profile.verificationStatus === 'APPROVED'
@@ -442,7 +442,7 @@ export const NearbyHelpPage: React.FC = () => {
                             offer.status === 'ACCEPTED' ? 'text-[#116B68]' : 'text-[#DC2626]'
                           }`}
                         />
-                        <span className="text-sm font-bold text-[#202B2B]">
+                        <span className="text-sm font-bold text-[#242B2A]">
                           {offer.status === 'ACCEPTED'
                             ? 'Accepted Nearby Assistance Request'
                             : 'Emergency Assistance Requested Nearby'}
@@ -454,17 +454,17 @@ export const NearbyHelpPage: React.FC = () => {
                           {offer.status}
                         </StatusBadge>
                       </div>
-                      <span className="text-[#697575] inline-flex items-center gap-1">
+                      <span className="text-[#5E6866] inline-flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5" />
                         Expires {formatIndianDateTime(offer.expiresAt)}
                       </span>
                     </div>
 
-                    <p className="text-[#202B2B] font-medium">{offer.approximateAreaLabel}</p>
+                    <p className="text-[#242B2A] font-medium">{offer.approximateAreaLabel}</p>
 
                     {offer.status === 'NOTIFIED' ? (
                       <div className="space-y-3">
-                        <p className="text-[#697575]">
+                        <p className="text-[#5E6866]">
                           Identity, contact details, and exact coordinates are withheld until you accept this request.
                         </p>
                         <div className="flex flex-wrap gap-2">
@@ -490,10 +490,10 @@ export const NearbyHelpPage: React.FC = () => {
                         </div>
                       </div>
                     ) : (
-                      <div className="space-y-3 pt-2 border-t border-[#BFDCD6]">
+                      <div className="space-y-3 pt-2 border-t border-[#CDE0D5]">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="space-y-0.5">
-                            <p className="font-semibold text-[#202B2B]">
+                            <p className="font-semibold text-[#242B2A]">
                               Requester: {offer.ownerDisplayName || 'Protected by Owner Privacy Setting'}
                             </p>
                             {offer.ownerPhone && (
@@ -530,24 +530,24 @@ export const NearbyHelpPage: React.FC = () => {
                             compact
                           />
                         ) : (
-                          <p className="text-[#697575] bg-white border border-[#DCE3E2] rounded-lg p-2.5">
+                          <p className="text-[#5E6866] bg-white border border-[#E5E0D5] rounded-lg p-2.5">
                             Precise coordinates are hidden or stopped by the requester.
                           </p>
                         )}
 
                         {/* Secure owner <-> helper coordination messages */}
-                        <div className="space-y-2 bg-white border border-[#DCE3E2] rounded-lg p-3">
-                          <p className="font-semibold text-[#202B2B]">Direct Assistance Coordination</p>
+                        <div className="space-y-2 bg-white border border-[#E5E0D5] rounded-lg p-3">
+                          <p className="font-semibold text-[#242B2A]">Direct Assistance Coordination</p>
                           <div className="space-y-1.5 max-h-40 overflow-y-auto">
                             {offer.messages.length === 0 ? (
-                              <p className="text-[#697575]">No messages yet. Share a brief arrival note if safe.</p>
+                              <p className="text-[#5E6866]">No messages yet. Share a brief arrival note if safe.</p>
                             ) : (
                               offer.messages.map((m) => (
-                                <div key={m.id} className="p-2 rounded bg-[#F6F8F8]">
+                                <div key={m.id} className="p-2 rounded bg-[#FAF8F3]">
                                   <span className="font-semibold text-[#116B68]">
                                     {m.senderRole === 'HELPER' ? 'You (Helper)' : m.senderLabel}:
                                   </span>{' '}
-                                  <span className="text-[#202B2B]">{m.message}</span>
+                                  <span className="text-[#242B2A]">{m.message}</span>
                                 </div>
                               ))
                             )}

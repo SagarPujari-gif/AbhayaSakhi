@@ -200,11 +200,11 @@ export const VerifyOtpPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F8F8] flex flex-col justify-center py-10 px-4">
+    <div className="min-h-screen bg-[#FAF8F3] flex flex-col justify-center py-10 px-4">
       <div className="sm:mx-auto sm:w-full sm:max-w-md mb-4">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#697575] hover:text-[#116B68] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5E6866] hover:text-[#116B68] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Home</span>
@@ -215,8 +215,8 @@ export const VerifyOtpPage: React.FC = () => {
         <Link to="/" className="inline-flex justify-center">
           <BrandLogo size="md" />
         </Link>
-        <h1 className="text-xl font-bold text-[#202B2B]">Verify your email</h1>
-        <p className="text-xs text-[#697575]">
+        <h1 className="text-xl font-bold text-[#242B2A]">Verify your email</h1>
+        <p className="text-xs text-[#5E6866]">
           {emailDeliveryWarning
             ? 'Email delivery failed. Verify your email address and click Resend Code.'
             : initialReason === 'unverified'
@@ -228,7 +228,7 @@ export const VerifyOtpPage: React.FC = () => {
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
         <Card padding="lg" className="space-y-5">
           {/* Email Display / Edit */}
-          <div className="p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
+          <div className="p-3 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
             {isEditingEmail ? (
               <div className="space-y-2">
                 <Input
@@ -253,8 +253,8 @@ export const VerifyOtpPage: React.FC = () => {
             ) : (
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Mail className="w-4 h-4 text-[#697575] flex-shrink-0" />
-                  <span className="text-xs font-medium text-[#202B2B] truncate">{email}</span>
+                  <Mail className="w-4 h-4 text-[#5E6866] flex-shrink-0" />
+                  <span className="text-xs font-medium text-[#242B2A] truncate">{email}</span>
                 </div>
                 <button
                   type="button"
@@ -324,13 +324,13 @@ export const VerifyOtpPage: React.FC = () => {
                     aria-label={`Digit ${idx + 1}`}
                     className={`w-10 h-12 sm:w-12 sm:h-13 text-center text-xl font-semibold rounded-lg border transition-colors ${
                       digit
-                        ? 'border-[#116B68] bg-[#DCEFEB]/50 text-[#202B2B]'
-                        : 'border-[#DCE3E2] bg-white text-[#202B2B]'
+                        ? 'border-[#116B68] bg-[#E8F0EB]/50 text-[#242B2A]'
+                        : 'border-[#E5E0D5] bg-white text-[#242B2A]'
                     } focus:outline-none focus:ring-2 focus:ring-[#116B68]/25 focus:border-[#116B68]`}
                   />
                 ))}
               </div>
-              <p className="mt-2 text-center text-xs text-[#697575]">Expires in 5 minutes</p>
+              <p className="mt-2 text-center text-xs text-[#5E6866]">Expires in 5 minutes</p>
             </div>
 
             <Button
@@ -345,15 +345,15 @@ export const VerifyOtpPage: React.FC = () => {
             </Button>
           </form>
 
-          <div className="pt-4 border-t border-[#EDF2F1] flex items-center justify-between text-xs">
-            <span className="text-[#697575]">Didn't receive a code?</span>
+          <div className="pt-4 border-t border-[#EFECE4] flex items-center justify-between text-xs">
+            <span className="text-[#5E6866]">Didn't receive a code?</span>
             <button
               type="button"
               disabled={cooldown > 0 || isResending || isSubmitting || isSuccess}
               onClick={handleResend}
               className={`inline-flex items-center gap-1 font-medium ${
                 cooldown > 0 || isResending || isSubmitting || isSuccess
-                  ? 'text-[#697575]/60 cursor-not-allowed'
+                  ? 'text-[#5E6866]/60 cursor-not-allowed'
                   : 'text-[#116B68] hover:underline'
               }`}
             >
@@ -377,7 +377,7 @@ export const VerifyOtpPage: React.FC = () => {
           </div>
         </Card>
 
-        <p className="mt-5 text-center text-xs text-[#697575]">
+        <p className="mt-5 text-center text-xs text-[#5E6866]">
           Already verified?{' '}
           <Link to="/login" className="font-semibold text-[#116B68] hover:underline">
             Sign In

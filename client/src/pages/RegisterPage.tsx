@@ -75,11 +75,11 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F8F8] flex flex-col justify-center py-10 px-4">
+    <div className="min-h-screen bg-[#FAF8F3] flex flex-col justify-center py-10 px-4">
       <div className="sm:mx-auto sm:w-full sm:max-w-md mb-4">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#697575] hover:text-[#116B68] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5E6866] hover:text-[#116B68] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Home</span>
@@ -90,7 +90,7 @@ export const RegisterPage: React.FC = () => {
         <Link to="/" className="inline-flex justify-center">
           <BrandLogo size="md" />
         </Link>
-        <h1 className="text-xl font-bold text-[#202B2B]">Create your account</h1>
+        <h1 className="text-xl font-bold text-[#242B2A]">Create your account</h1>
       </div>
 
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
@@ -139,7 +139,7 @@ export const RegisterPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="text-[#697575] hover:text-[#202B2B]"
+                  className="text-[#5E6866] hover:text-[#242B2A]"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -161,7 +161,7 @@ export const RegisterPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="text-[#697575] hover:text-[#202B2B]"
+                  className="text-[#5E6866] hover:text-[#242B2A]"
                   aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                 >
                   {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -192,8 +192,8 @@ export const RegisterPage: React.FC = () => {
               </label>
 
               {showTermsSummary && (
-                <div className="rounded-lg border border-[#E2E8E7] bg-[#F6F8F8] p-3 text-xs text-[#4C5858] space-y-1">
-                  <p className="font-semibold text-[#202B2B]">Privacy &amp; Safety Commitments</p>
+                <div className="rounded-lg border border-[#E2E8E7] bg-[#FAF8F3] p-3 text-xs text-[#4C5858] space-y-1">
+                  <p className="font-semibold text-[#242B2A]">Privacy &amp; Safety Commitments</p>
                   <p>
                     AbhayaSakhi stores your account details strictly for verification, profile safety tools,
                     and emergency support. Passwords are hashed, emails are verified via single-use codes,
@@ -214,8 +214,8 @@ export const RegisterPage: React.FC = () => {
             </Button>
           </form>
 
-          <div className="pt-4 border-t border-[#EDF2F1] text-center">
-            <p className="text-xs text-[#697575]">
+          <div className="pt-4 border-t border-[#EFECE4] text-center">
+            <p className="text-xs text-[#5E6866]">
               Already have an account?{' '}
               <Link to="/login" className="font-semibold text-[#116B68] hover:underline">
                 Sign In

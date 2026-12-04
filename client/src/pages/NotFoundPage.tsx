@@ -11,15 +11,15 @@ export const NotFoundPage: React.FC = () => {
   const { isAuthenticated } = useAuth();
 
   return (
-    <div className="min-h-screen bg-[#F6F8F8] flex flex-col items-center justify-center px-4 py-12">
+    <div className="min-h-screen bg-[#FAF8F3] flex flex-col items-center justify-center px-4 py-12">
       <Card padding="lg" className="max-w-md w-full text-center space-y-4">
         <div className="flex justify-center">
           <BrandLogo size="md" />
         </div>
         <div className="space-y-1.5">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#116B68]">404 Error</p>
-          <h1 className="text-xl font-bold text-[#202B2B]">Page not found</h1>
-          <p className="text-sm text-[#697575]">
+          <h1 className="text-xl font-bold text-[#242B2A]">Page not found</h1>
+          <p className="text-sm text-[#5E6866]">
             The page you requested does not exist or has been moved.
           </p>
         </div>

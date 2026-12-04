@@ -6,7 +6,7 @@ import { Footer } from './Footer';
 export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return (
     <EmergencyAlertProvider>
-      <div className="min-h-screen flex flex-col bg-[#F6F8F8] text-[#202B2B]">
+      <div className="min-h-screen flex flex-col bg-[#FAF8F3] text-[#242B2A]">
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />

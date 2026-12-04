@@ -14,12 +14,12 @@ export const FormLabel: React.FC<FormLabelProps> = ({
   ...rest
 }) => (
   <label
-    className={cn('block text-xs font-medium text-[#202B2B] mb-1.5', className)}
+    className={cn('block text-xs font-semibold text-[#242B2A] tracking-wide mb-1.5', className)}
     {...rest}
   >
     <span>{children}</span>
-    {requiredMark && <span className="text-[#E65D5D] ml-0.5">*</span>}
-    {hint && <span className="text-[#697575] font-normal ml-1">{hint}</span>}
+    {requiredMark && <span className="text-[#C93B3B] ml-0.5">*</span>}
+    {hint && <span className="text-[#5E6866] font-normal ml-1">{hint}</span>}
   </label>
 );
 
@@ -61,15 +61,15 @@ export const Input: React.FC<InputProps> = ({
           id={id}
           required={required}
           className={cn(
-            'block w-full min-h-[42px] rounded-lg border bg-white text-sm text-[#202B2B] placeholder:text-[#96A2A2]',
-            'transition-colors focus:outline-none focus:ring-2',
-            leftIcon ? 'pl-9' : 'pl-3',
-            rightElement ? 'pr-10' : 'pr-3',
+            'block w-full min-h-[44px] rounded-xl border bg-white text-sm text-[#242B2A] placeholder:text-[#8E9694]',
+            'transition-all focus:outline-none focus:ring-2',
+            leftIcon ? 'pl-9' : 'pl-3.5',
+            rightElement ? 'pr-10' : 'pr-3.5',
             'py-2',
             error
-              ? 'border-[#E65D5D] focus:border-[#E65D5D] focus:ring-[#E65D5D]/25'
-              : 'border-[#DCE3E2] focus:border-[#116B68] focus:ring-[#116B68]/20',
-            rest.disabled && 'bg-[#F6F8F8] text-[#697575] cursor-not-allowed',
+              ? 'border-[#C93B3B] focus:border-[#C93B3B] focus:ring-[#C93B3B]/20'
+              : 'border-[#E5E0D5] focus:border-[#116B68] focus:ring-[#116B68]/15',
+            rest.disabled && 'bg-[#FAF8F3] text-[#5E6866] cursor-not-allowed',
             className
           )}
           {...rest}

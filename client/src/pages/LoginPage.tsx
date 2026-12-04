@@ -70,11 +70,11 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F8F8] flex flex-col justify-center py-10 px-4">
+    <div className="min-h-screen bg-gradient-to-b from-[#FAF8F3] to-[#F2EFE6] flex flex-col justify-center py-12 px-4">
       <div className="sm:mx-auto sm:w-full sm:max-w-md mb-4">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#697575] hover:text-[#116B68] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5E6866] hover:text-[#123C38] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Home</span>
@@ -85,7 +85,7 @@ export const LoginPage: React.FC = () => {
         <Link to="/" className="inline-flex justify-center">
           <BrandLogo size="md" />
         </Link>
-        <h1 className="text-xl font-bold text-[#202B2B]">Sign in to your account</h1>
+        <h1 className="text-xl font-bold text-[#242B2A]">Sign in to your account</h1>
       </div>
 
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
@@ -125,7 +125,7 @@ export const LoginPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="text-[#697575] hover:text-[#202B2B]"
+                  className="text-[#5E6866] hover:text-[#242B2A]"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -154,8 +154,8 @@ export const LoginPage: React.FC = () => {
             </Button>
           </form>
 
-          <div className="pt-4 border-t border-[#EDF2F1] text-center">
-            <p className="text-xs text-[#697575]">
+          <div className="pt-4 border-t border-[#EFECE4] text-center">
+            <p className="text-xs text-[#5E6866]">
               Need an account?{' '}
               <Link to="/register" className="font-semibold text-[#116B68] hover:underline">
                 Create Account

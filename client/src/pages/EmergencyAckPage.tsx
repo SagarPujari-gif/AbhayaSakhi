@@ -340,7 +340,7 @@ export const EmergencyAckPage: React.FC = () => {
         <div className="flex items-center justify-between">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#697575] hover:text-[#116B68]"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5E6866] hover:text-[#116B68]"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to AbhayaSakhi</span>
@@ -358,7 +358,7 @@ export const EmergencyAckPage: React.FC = () => {
                 <h1 className="text-lg sm:text-xl font-bold text-[#991B1B]">
                   {isResolvedOrCancelled ? 'Emergency SOS Update' : 'URGENT: Emergency SOS Alert'}
                 </h1>
-                <p className="text-xs text-[#697575]">
+                <p className="text-xs text-[#5E6866]">
                   Authorized trusted contact alert &amp; acknowledgement
                 </p>
               </div>
@@ -439,7 +439,7 @@ export const EmergencyAckPage: React.FC = () => {
 
               <div className="p-4 rounded-xl bg-[#FDF2F2] border border-[#F5C2C2] space-y-2 text-xs sm:text-sm">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <p className="font-bold text-[#202B2B]">
+                  <p className="font-bold text-[#242B2A]">
                     From: {preview.requesterName}
                   </p>
                   <StatusBadge
@@ -449,7 +449,7 @@ export const EmergencyAckPage: React.FC = () => {
                     {preview.eventStatus}
                   </StatusBadge>
                 </div>
-                <p className="text-xs text-[#697575]">
+                <p className="text-xs text-[#5E6866]">
                   Recipient: <strong>{preview.contactName}</strong> &bull; Activated:{' '}
                   <strong>{formatIndianDateTime(preview.activatedAt)}</strong>
                   {preview.eventId ? ` • Ref ${preview.eventId.slice(0, 8).toUpperCase()}` : ''}
@@ -466,7 +466,7 @@ export const EmergencyAckPage: React.FC = () => {
                   </p>
                 )}
                 {preview.note && (
-                  <p className="text-xs text-[#202B2B] pt-1.5 border-t border-[#F5C2C2]">
+                  <p className="text-xs text-[#242B2A] pt-1.5 border-t border-[#F5C2C2]">
                     Note: {preview.note}
                   </p>
                 )}
@@ -476,7 +476,7 @@ export const EmergencyAckPage: React.FC = () => {
               preview.locationLat !== undefined &&
               preview.locationLng !== null &&
               preview.locationLng !== undefined ? (
-                <div className="p-3.5 rounded-xl bg-[#F0FDFA] border border-[#BFDCD6] space-y-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-[#F0FDFA] border border-[#CDE0D5] space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 font-semibold text-[#116B68]">
                       <MapPin className="w-4 h-4" />
@@ -492,7 +492,7 @@ export const EmergencyAckPage: React.FC = () => {
                           href={preview.mapUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#116B68] bg-white text-[#116B68] font-semibold hover:bg-[#DCEFEB]"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#116B68] bg-white text-[#116B68] font-semibold hover:bg-[#E8F0EB]"
                         >
                           Open Map
                         </a>
@@ -539,7 +539,7 @@ export const EmergencyAckPage: React.FC = () => {
                   />
                 </div>
               ) : (
-                <p className="text-xs text-[#697575] bg-[#F6F8F8] border border-[#DCE3E2] p-3 rounded-lg">
+                <p className="text-xs text-[#5E6866] bg-[#FAF8F3] border border-[#E5E0D5] p-3 rounded-lg">
                   {preview.locationSharingState === 'STOPPED'
                     ? 'Location sharing has been stopped or ended for this emergency event.'
                     : 'No location coordinates were authorized or attached for this recipient.'}
@@ -565,7 +565,7 @@ export const EmergencyAckPage: React.FC = () => {
                 </Button>
               )}
 
-              <div className="pt-2 border-t border-[#EDF2F1] flex flex-wrap items-center justify-between gap-2 text-xs text-[#697575]">
+              <div className="pt-2 border-t border-[#EFECE4] flex flex-wrap items-center justify-between gap-2 text-xs text-[#5E6866]">
                 <span>If {preview.requesterName} is unreachable and in danger:</span>
                 <a
                   href="tel:112"

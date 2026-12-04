@@ -346,7 +346,7 @@ export const ProfilePage: React.FC = () => {
       <div className="flex items-center justify-between">
         <Link
           to="/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#697575] hover:text-[#116B68]"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5E6866] hover:text-[#116B68]"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Dashboard</span>
@@ -373,7 +373,7 @@ export const ProfilePage: React.FC = () => {
       {/* Photo & Header */}
       <Card padding="md" className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
         <div className="flex flex-col items-center gap-2.5 flex-shrink-0">
-          <div className="relative w-24 h-24 rounded-full overflow-hidden bg-[#DCEFEB] text-[#116B68] flex items-center justify-center font-semibold text-2xl border border-[#BFDCD6]">
+          <div className="relative w-24 h-24 rounded-full overflow-hidden bg-[#E8F0EB] text-[#116B68] flex items-center justify-center font-semibold text-2xl border border-[#CDE0D5]">
             {canPreviewAvatar && avatarSrc ? (
               <button
                 type="button"
@@ -396,7 +396,7 @@ export const ProfilePage: React.FC = () => {
               <span>{getInitials(user?.fullName)}</span>
             )}
             {(isUploadingPhoto || isDeletingPhoto) && (
-              <div className="absolute inset-0 bg-[#202B2B]/55 flex items-center justify-center text-white">
+              <div className="absolute inset-0 bg-[#242B2A]/55 flex items-center justify-center text-white">
                 <Loader2 className="w-5 h-5 animate-spin" />
               </div>
             )}
@@ -435,14 +435,14 @@ export const ProfilePage: React.FC = () => {
               </Button>
             )}
           </div>
-          <span className="text-[11px] text-[#697575]">JPG, PNG, WebP (max 1 MB)</span>
+          <span className="text-[11px] text-[#5E6866]">JPG, PNG, WebP (max 1 MB)</span>
         </div>
 
         <div className="flex-1 w-full text-center sm:text-left space-y-2">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 className="text-xl font-bold text-[#202B2B]">{user?.fullName}</h1>
-              <p className="text-sm text-[#697575]">{user?.email}</p>
+              <h1 className="text-xl font-bold text-[#242B2A]">{user?.fullName}</h1>
+              <p className="text-sm text-[#5E6866]">{user?.email}</p>
             </div>
 
             {!isEditing && (
@@ -453,7 +453,7 @@ export const ProfilePage: React.FC = () => {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1 text-xs text-[#697575]">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1 text-xs text-[#5E6866]">
             <StatusBadge
               tone="success"
               size="sm"
@@ -487,7 +487,7 @@ export const ProfilePage: React.FC = () => {
             ) : (
               <div>
                 <FormLabel>Full Name</FormLabel>
-                <div className="px-3 py-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] text-sm text-[#202B2B]">
+                <div className="px-3 py-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] text-sm text-[#242B2A]">
                   {user?.fullName}
                 </div>
               </div>
@@ -495,7 +495,7 @@ export const ProfilePage: React.FC = () => {
 
             <div>
               <FormLabel>Email Address (read-only)</FormLabel>
-              <div className="px-3 py-2.5 rounded-lg bg-[#EDF2F1] border border-[#DCE3E2] text-sm text-[#697575] truncate">
+              <div className="px-3 py-2.5 rounded-lg bg-[#EFECE4] border border-[#E5E0D5] text-sm text-[#5E6866] truncate">
                 {user?.email}
               </div>
             </div>
@@ -520,8 +520,8 @@ export const ProfilePage: React.FC = () => {
                     </StatusBadge>
                   )}
                 </div>
-                <div className="px-3 py-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] text-sm text-[#202B2B] flex items-center justify-between gap-2 flex-wrap">
-                  <span>{user?.phoneNumber || <span className="text-[#697575]">Not set</span>}</span>
+                <div className="px-3 py-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] text-sm text-[#242B2A] flex items-center justify-between gap-2 flex-wrap">
+                  <span>{user?.phoneNumber || <span className="text-[#5E6866]">Not set</span>}</span>
                   {user?.phoneNumber && (
                     <div className="flex items-center gap-1.5">
                       {!user.phoneVerified && (
@@ -542,7 +542,7 @@ export const ProfilePage: React.FC = () => {
                   )}
                 </div>
                 {user?.phoneNumber && user.phoneVerified && (
-                  <label className="flex items-center gap-2 text-xs text-[#697575] cursor-pointer">
+                  <label className="flex items-center gap-2 text-xs text-[#5E6866] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={Boolean(user.phoneSmsConsent)}
@@ -558,7 +558,7 @@ export const ProfilePage: React.FC = () => {
 
             <div>
               <FormLabel>Role</FormLabel>
-              <div className="px-3 py-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] flex items-center">
+              <div className="px-3 py-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] flex items-center">
                 <RoleBadge role={user?.role} size="sm" />
               </div>
             </div>
@@ -569,7 +569,7 @@ export const ProfilePage: React.FC = () => {
               <FormLabel htmlFor="bio" className="mb-0">
                 Bio / Notes
               </FormLabel>
-              {isEditing && <span className="text-xs text-[#697575]">{bio.length} / 500</span>}
+              {isEditing && <span className="text-xs text-[#5E6866]">{bio.length} / 500</span>}
             </div>
             {isEditing ? (
               <textarea
@@ -579,17 +579,17 @@ export const ProfilePage: React.FC = () => {
                 onChange={(e) => setBio(e.target.value)}
                 maxLength={500}
                 placeholder="Optional note or safety preferences"
-                className="w-full px-3 py-2 rounded-lg border border-[#DCE3E2] text-sm text-[#202B2B] focus:outline-none focus:ring-2 focus:ring-[#116B68]/20 focus:border-[#116B68]"
+                className="w-full px-3 py-2 rounded-lg border border-[#E5E0D5] text-sm text-[#242B2A] focus:outline-none focus:ring-2 focus:ring-[#116B68]/20 focus:border-[#116B68]"
               />
             ) : (
-              <div className="px-3 py-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] text-sm text-[#202B2B] min-h-[4.5rem]">
-                {user?.bio || <span className="text-[#697575]">No notes added.</span>}
+              <div className="px-3 py-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] text-sm text-[#242B2A] min-h-[4.5rem]">
+                {user?.bio || <span className="text-[#5E6866]">No notes added.</span>}
               </div>
             )}
           </div>
 
           {isEditing && (
-            <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 pt-4 border-t border-[#EDF2F1]">
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 pt-4 border-t border-[#EFECE4]">
               <Button
                 variant="outline"
                 onClick={handleCancelEdit}
@@ -641,7 +641,7 @@ export const ProfilePage: React.FC = () => {
             />
           )}
 
-          <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] text-xs cursor-pointer">
+          <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] text-xs cursor-pointer">
             <input
               type="checkbox"
               checked={phoneOtpConsent}
@@ -677,7 +677,7 @@ export const ProfilePage: React.FC = () => {
                     : 'Send SMS OTP'}
               </span>
             </Button>
-            <span className="text-[11px] text-[#697575]">
+            <span className="text-[11px] text-[#5E6866]">
               {phoneOtpAttemptsRemaining !== null
                 ? `${phoneOtpAttemptsRemaining} attempt${
                     phoneOtpAttemptsRemaining === 1 ? '' : 's'

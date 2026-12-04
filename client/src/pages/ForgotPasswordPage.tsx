@@ -40,11 +40,11 @@ export const ForgotPasswordPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F8F8] flex flex-col justify-center py-10 px-4">
+    <div className="min-h-screen bg-[#FAF8F3] flex flex-col justify-center py-10 px-4">
       <div className="sm:mx-auto sm:w-full sm:max-w-md mb-4">
         <Link
           to="/login"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#697575] hover:text-[#116B68] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5E6866] hover:text-[#116B68] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to Sign In</span>
@@ -55,8 +55,8 @@ export const ForgotPasswordPage: React.FC = () => {
         <Link to="/" className="inline-flex justify-center">
           <BrandLogo size="md" />
         </Link>
-        <h1 className="text-xl font-bold text-[#202B2B]">Reset your password</h1>
-        <p className="text-xs text-[#697575]">
+        <h1 className="text-xl font-bold text-[#242B2A]">Reset your password</h1>
+        <p className="text-xs text-[#5E6866]">
           Enter your verified account email to receive a single-use recovery link.
         </p>
       </div>
@@ -95,7 +95,7 @@ export const ForgotPasswordPage: React.FC = () => {
             </Button>
           </form>
 
-          <div className="pt-4 border-t border-[#EDF2F1] flex items-center justify-between text-xs text-[#697575]">
+          <div className="pt-4 border-t border-[#EFECE4] flex items-center justify-between text-xs text-[#5E6866]">
             <Link to="/login" className="font-semibold text-[#116B68] hover:underline">
               Sign In
             </Link>

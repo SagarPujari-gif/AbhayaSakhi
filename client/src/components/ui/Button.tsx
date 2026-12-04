@@ -15,21 +15,21 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    'bg-[#116B68] text-white border border-transparent hover:bg-[#0D5552] active:bg-[#09403E] focus-visible:ring-2 focus-visible:ring-[#116B68] focus-visible:ring-offset-2',
+    'bg-[#116B68] text-white border border-transparent shadow-[0_2px_8px_-2px_rgba(17,107,104,0.35)] hover:bg-[#123C38] active:bg-[#0C2B28] focus-visible:ring-2 focus-visible:ring-[#116B68] focus-visible:ring-offset-2',
   secondary:
-    'bg-[#DCEFEB] text-[#116B68] border border-[#BFDCD6] hover:bg-[#C8E4DF] focus-visible:ring-2 focus-visible:ring-[#116B68] focus-visible:ring-offset-2',
+    'bg-[#E8F0EB] text-[#123C38] border border-[#CDE0D5] hover:bg-[#D8E7DE] focus-visible:ring-2 focus-visible:ring-[#116B68] focus-visible:ring-offset-2',
   outline:
-    'bg-white text-[#202B2B] border border-[#DCE3E2] hover:bg-[#F6F8F8] hover:border-[#BFCACA] focus-visible:ring-2 focus-visible:ring-[#116B68] focus-visible:ring-offset-2',
+    'bg-white text-[#242B2A] border border-[#E5E0D5] shadow-[0_1px_2px_rgba(18,60,56,0.03)] hover:bg-[#FAF8F3] hover:border-[#C9C2B4] focus-visible:ring-2 focus-visible:ring-[#116B68] focus-visible:ring-offset-2',
   emergency:
-    'bg-[#E65D5D] text-white border border-transparent hover:bg-[#D24848] focus-visible:ring-2 focus-visible:ring-[#E65D5D] focus-visible:ring-offset-2',
+    'bg-[#C93B3B] text-white border border-transparent shadow-[0_3px_10px_-2px_rgba(201,59,59,0.4)] hover:bg-[#B12F2F] focus-visible:ring-2 focus-visible:ring-[#C93B3B] focus-visible:ring-offset-2',
   ghost:
-    'bg-transparent text-[#697575] border border-transparent hover:bg-[#F6F8F8] hover:text-[#202B2B] focus-visible:ring-2 focus-visible:ring-[#116B68]',
+    'bg-transparent text-[#5E6866] border border-transparent hover:bg-[#F2EFE6] hover:text-[#242B2A] focus-visible:ring-2 focus-visible:ring-[#116B68]',
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: 'min-h-[36px] px-3 py-1.5 text-xs',
-  md: 'min-h-[42px] px-4 py-2 text-sm',
-  lg: 'min-h-[46px] px-5 py-2.5 text-sm sm:text-base',
+  sm: 'min-h-[36px] px-3.5 py-1.5 text-xs',
+  md: 'min-h-[42px] px-4.5 py-2 text-sm',
+  lg: 'min-h-[48px] px-6 py-3 text-sm sm:text-base',
 };
 
 export const Button: React.FC<ButtonProps> = ({

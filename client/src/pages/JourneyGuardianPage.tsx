@@ -579,14 +579,14 @@ export const JourneyGuardianPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#202B2B]">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#242B2A]">
               Live Journey Guardian
             </h1>
             <StatusBadge tone="primary" size="sm">
               GPS Consent + Real-Time Monitor
             </StatusBadge>
           </div>
-          <p className="text-xs sm:text-sm text-[#697575]">
+          <p className="text-xs sm:text-sm text-[#5E6866]">
             Create journeys, share live browser GPS strictly with chosen verified contacts, check in, and handle missed-arrival safeguards.
           </p>
         </div>
@@ -594,7 +594,7 @@ export const JourneyGuardianPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/safety-map"
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg border border-[#BFDCD6] bg-[#DCEFEB]/65 text-[#116B68] text-xs sm:text-sm font-semibold hover:bg-[#DCEFEB] transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg border border-[#CDE0D5] bg-[#E8F0EB]/65 text-[#116B68] text-xs sm:text-sm font-semibold hover:bg-[#E8F0EB] transition-colors"
           >
             <Navigation className="w-4 h-4" />
             <span>View Safety Map</span>
@@ -674,7 +674,7 @@ export const JourneyGuardianPage: React.FC = () => {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 {/* Left: Status, Live Map & Controls */}
                 <Card padding="lg" className="lg:col-span-8 space-y-5">
-                  <CardHeader className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#EDF2F1]">
+                  <CardHeader className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#EFECE4]">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <CardTitle>
@@ -696,7 +696,7 @@ export const JourneyGuardianPage: React.FC = () => {
                           Sharing: {currentJourney.sharingState}
                         </StatusBadge>
                       </div>
-                      <p className="text-xs text-[#697575]">
+                      <p className="text-xs text-[#5E6866]">
                         {currentJourney.originLabel
                           ? `${currentJourney.originLabel} -> ${currentJourney.destinationLabel}`
                           : `Destination: ${currentJourney.destinationLabel}`}
@@ -716,7 +716,7 @@ export const JourneyGuardianPage: React.FC = () => {
                         )}
                         <span>{socketConnected ? 'Socket Live' : 'Socket Disconnected'}</span>
                       </span>
-                      <span className="inline-flex items-center gap-1 text-[#697575]">
+                      <span className="inline-flex items-center gap-1 text-[#5E6866]">
                         <LocateFixed className="w-3.5 h-3.5" />
                         <span>GPS: {gpsState}</span>
                       </span>
@@ -731,7 +731,7 @@ export const JourneyGuardianPage: React.FC = () => {
                         gpsState === 'OFFLINE' ||
                         gpsState === 'UNAVAILABLE'
                           ? 'text-[#B45309] bg-[#FFFBEB] border-[#FDE68A]'
-                          : 'text-[#116B68] bg-[#F0FDFA] border-[#BFDCD6]'
+                          : 'text-[#116B68] bg-[#F0FDFA] border-[#CDE0D5]'
                       }`}
                     >
                       <span>{gpsMessage}</span>
@@ -748,7 +748,7 @@ export const JourneyGuardianPage: React.FC = () => {
                   )}
 
                   {activeRecipients.length > 0 && (
-                    <div className="px-3 py-2 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] text-xs text-[#202B2B]">
+                    <div className="px-3 py-2 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] text-xs text-[#242B2A]">
                       <strong>Currently able to view your location:</strong>{' '}
                       {currentJourney.sharingState === 'LIVE' || currentJourney.sharingState === 'PAUSED'
                         ? activeRecipients
@@ -796,23 +796,23 @@ export const JourneyGuardianPage: React.FC = () => {
                   />
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                    <div className="p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
-                      <span className="text-[#697575] block">Estimated Arrival</span>
-                      <span className="font-semibold text-[#202B2B]">
+                    <div className="p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
+                      <span className="text-[#5E6866] block">Estimated Arrival</span>
+                      <span className="font-semibold text-[#242B2A]">
                         {formatIndianDateTime(currentJourney.estimatedArrivalAt)}
                       </span>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
-                      <span className="text-[#697575] block">Last Check-In</span>
-                      <span className="font-semibold text-[#202B2B]">
+                    <div className="p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
+                      <span className="text-[#5E6866] block">Last Check-In</span>
+                      <span className="font-semibold text-[#242B2A]">
                         {currentJourney.lastCheckInAt
                           ? formatIndianDateTime(currentJourney.lastCheckInAt)
                           : 'Not yet'}
                       </span>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2]">
-                      <span className="text-[#697575] block">Escalation Grace</span>
-                      <span className="font-semibold text-[#202B2B]">
+                    <div className="p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
+                      <span className="text-[#5E6866] block">Escalation Grace</span>
+                      <span className="font-semibold text-[#242B2A]">
                         {currentJourney.autoEscalateOnMissedEta
                           ? `${currentJourney.gracePeriodMinutes} min after ETA`
                           : 'Off'}
@@ -821,7 +821,7 @@ export const JourneyGuardianPage: React.FC = () => {
                   </div>
 
                   {/* Journey & Sharing Controls */}
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#EDF2F1]">
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#EFECE4]">
                     {currentJourney.status === 'DRAFT' ? (
                       <Button variant="primary" disabled={isSubmitting} onClick={() => void handleStartDraft()}>
                         <Play className="w-4 h-4 mr-1.5" />
@@ -880,7 +880,7 @@ export const JourneyGuardianPage: React.FC = () => {
                     </CardHeader>
 
                     {details.recipients.length === 0 ? (
-                      <p className="text-xs text-[#697575]">
+                      <p className="text-xs text-[#5E6866]">
                         No contacts selected (private self-monitoring journey).
                       </p>
                     ) : (
@@ -888,10 +888,10 @@ export const JourneyGuardianPage: React.FC = () => {
                         {details.recipients.map((r) => (
                           <div
                             key={r.id}
-                            className="p-2.5 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] flex items-center justify-between gap-2"
+                            className="p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] flex items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
-                              <p className="font-semibold text-[#202B2B] truncate">
+                              <p className="font-semibold text-[#242B2A] truncate">
                                 {r.contactName}
                                 {r.relationship ? ` (${r.relationship})` : ''}
                               </p>
@@ -926,11 +926,11 @@ export const JourneyGuardianPage: React.FC = () => {
                     )}
 
                     {unusedEligible.length > 0 && currentJourney.status !== 'DRAFT' && (
-                      <div className="pt-2 border-t border-[#EDF2F1] flex gap-2">
+                      <div className="pt-2 border-t border-[#EFECE4] flex gap-2">
                         <select
                           value={addContactId}
                           onChange={(e) => setAddContactId(e.target.value)}
-                          className="flex-1 rounded-lg border border-[#DCE3E2] px-2.5 py-1.5 text-xs bg-white"
+                          className="flex-1 rounded-lg border border-[#E5E0D5] px-2.5 py-1.5 text-xs bg-white"
                         >
                           <option value="">Grant access to eligible contact...</option>
                           {unusedEligible.map((c) => (
@@ -957,13 +957,13 @@ export const JourneyGuardianPage: React.FC = () => {
                       <CardTitle>Email Notification Log ({details.notifications.length})</CardTitle>
                     </CardHeader>
                     {details.notifications.length === 0 ? (
-                      <p className="text-xs text-[#697575]">No notifications dispatched yet.</p>
+                      <p className="text-xs text-[#5E6866]">No notifications dispatched yet.</p>
                     ) : (
                       <div className="space-y-1.5 max-h-40 overflow-y-auto text-xs">
                         {details.notifications.map((n) => (
                           <div
                             key={n.id}
-                            className="flex items-center justify-between gap-2 p-2 rounded bg-[#F6F8F8] border border-[#DCE3E2]"
+                            className="flex items-center justify-between gap-2 p-2 rounded bg-[#FAF8F3] border border-[#E5E0D5]"
                           >
                             <span className="truncate">
                               <strong>{n.eventType}</strong> &bull; {n.recipientEmail}
@@ -997,12 +997,12 @@ export const JourneyGuardianPage: React.FC = () => {
                     </CardHeader>
                     <div className="space-y-1.5 max-h-44 overflow-y-auto text-xs">
                       {details.checkIns.map((ci) => (
-                        <div key={ci.id} className="py-1.5 border-b border-[#EDF2F1] last:border-0">
+                        <div key={ci.id} className="py-1.5 border-b border-[#EFECE4] last:border-0">
                           <div className="flex justify-between gap-2">
-                            <span className="font-semibold text-[#202B2B]">{ci.eventType}</span>
-                            <span className="text-[#697575]">{formatIndianDateTime(ci.createdAt)}</span>
+                            <span className="font-semibold text-[#242B2A]">{ci.eventType}</span>
+                            <span className="text-[#5E6866]">{formatIndianDateTime(ci.createdAt)}</span>
                           </div>
-                          {ci.note && <p className="text-[#697575]">{ci.note}</p>}
+                          {ci.note && <p className="text-[#5E6866]">{ci.note}</p>}
                         </div>
                       ))}
                     </div>
@@ -1023,7 +1023,7 @@ export const JourneyGuardianPage: React.FC = () => {
                     </Button>
                     <Link
                       to="/privacy#permissions"
-                      className="inline-flex items-center justify-center px-4 py-2 rounded-lg border border-[#DCE3E2] bg-white text-sm font-medium text-[#202B2B] hover:bg-[#F6F8F8]"
+                      className="inline-flex items-center justify-center px-4 py-2 rounded-lg border border-[#E5E0D5] bg-white text-sm font-medium text-[#242B2A] hover:bg-[#FAF8F3]"
                     >
                       Privacy Permissions
                     </Link>
@@ -1037,19 +1037,19 @@ export const JourneyGuardianPage: React.FC = () => {
           <Card padding="lg" className="space-y-4">
             <CardHeader className="flex items-center justify-between gap-2">
               <CardTitle>Journey History</CardTitle>
-              <span className="text-xs text-[#697575]">
+              <span className="text-xs text-[#5E6866]">
                 {history.length} past {history.length === 1 ? 'journey' : 'journeys'}
               </span>
             </CardHeader>
 
             {history.length === 0 ? (
               <EmptyState
-                icon={<Clock className="w-6 h-6 text-[#697575]" />}
+                icon={<Clock className="w-6 h-6 text-[#5E6866]" />}
                 title="No completed or cancelled journeys yet"
                 description="Completed or cancelled journeys remain logged here while cleared GPS coordinates remain private."
               />
             ) : (
-              <div className="divide-y divide-[#EDF2F1]">
+              <div className="divide-y divide-[#EFECE4]">
                 {history.map((item) => (
                   <div
                     key={item.id}
@@ -1057,7 +1057,7 @@ export const JourneyGuardianPage: React.FC = () => {
                   >
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-[#202B2B]">
+                        <span className="font-semibold text-[#242B2A]">
                           {item.title ? `${item.title} — ` : ''}
                           {item.originLabel
                             ? `${item.originLabel} -> ${item.destinationLabel}`
@@ -1067,12 +1067,12 @@ export const JourneyGuardianPage: React.FC = () => {
                           {item.status}
                         </StatusBadge>
                       </div>
-                      <p className="text-xs text-[#697575]">
+                      <p className="text-xs text-[#5E6866]">
                         Started: {formatIndianDateTime(item.startedAt)} &bull; ETA:{' '}
                         {formatIndianDateTime(item.estimatedArrivalAt)}
                       </p>
                     </div>
-                    <span className="text-xs text-[#697575] whitespace-nowrap">
+                    <span className="text-xs text-[#5E6866] whitespace-nowrap">
                       {item.endedAt ? `Ended ${formatIndianDateTime(item.endedAt)}` : ''}
                     </span>
                   </div>
@@ -1167,7 +1167,7 @@ export const JourneyGuardianPage: React.FC = () => {
           </div>
 
           {originSuggestions.length > 0 && (
-            <div className="rounded-lg border border-[#DCE3E2] bg-[#F6F8F8] divide-y divide-[#EDF2F1] max-h-36 overflow-y-auto text-xs">
+            <div className="rounded-lg border border-[#E5E0D5] bg-[#FAF8F3] divide-y divide-[#EFECE4] max-h-36 overflow-y-auto text-xs">
               {originSuggestions.map((place) => (
                 <button
                   key={`orig-${place.placeId}`}
@@ -1177,7 +1177,7 @@ export const JourneyGuardianPage: React.FC = () => {
                     setOriginCoords({ lat: place.lat, lng: place.lng });
                     setOriginSuggestions([]);
                   }}
-                  className="w-full text-left px-3 py-2 hover:bg-[#F0FDFA] text-[#202B2B] flex items-center justify-between gap-2"
+                  className="w-full text-left px-3 py-2 hover:bg-[#F0FDFA] text-[#242B2A] flex items-center justify-between gap-2"
                 >
                   <span className="truncate">{place.displayName}</span>
                   <span className="text-[10px] font-semibold text-[#116B68] flex-shrink-0">
@@ -1189,7 +1189,7 @@ export const JourneyGuardianPage: React.FC = () => {
           )}
 
           {destSuggestions.length > 0 && (
-            <div className="rounded-lg border border-[#DCE3E2] bg-[#F6F8F8] divide-y divide-[#EDF2F1] max-h-36 overflow-y-auto text-xs">
+            <div className="rounded-lg border border-[#E5E0D5] bg-[#FAF8F3] divide-y divide-[#EFECE4] max-h-36 overflow-y-auto text-xs">
               {destSuggestions.map((place) => (
                 <button
                   key={place.placeId}
@@ -1199,7 +1199,7 @@ export const JourneyGuardianPage: React.FC = () => {
                     setDestCoords({ lat: place.lat, lng: place.lng });
                     setDestSuggestions([]);
                   }}
-                  className="w-full text-left px-3 py-2 hover:bg-[#F0FDFA] text-[#202B2B] flex items-center justify-between gap-2"
+                  className="w-full text-left px-3 py-2 hover:bg-[#F0FDFA] text-[#242B2A] flex items-center justify-between gap-2"
                 >
                   <span className="truncate">{place.displayName}</span>
                   <span className="text-[10px] font-semibold text-[#116B68] flex-shrink-0">
@@ -1212,7 +1212,7 @@ export const JourneyGuardianPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="space-y-1">
-              <label htmlFor="jDep" className="block font-medium text-[#202B2B]">
+              <label htmlFor="jDep" className="block font-medium text-[#242B2A]">
                 Expected Departure
               </label>
               <input
@@ -1220,11 +1220,11 @@ export const JourneyGuardianPage: React.FC = () => {
                 type="datetime-local"
                 value={departureInput}
                 onChange={(e) => setDepartureInput(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE3E2] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E5E0D5] px-3 py-2 text-sm"
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="jEta" className="block font-medium text-[#202B2B]">
+              <label htmlFor="jEta" className="block font-medium text-[#242B2A]">
                 Estimated Arrival (ETA)
               </label>
               <input
@@ -1232,7 +1232,7 @@ export const JourneyGuardianPage: React.FC = () => {
                 type="datetime-local"
                 value={etaInput}
                 onChange={(e) => setEtaInput(e.target.value)}
-                className="w-full rounded-lg border border-[#DCE3E2] px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-[#E5E0D5] px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -1274,8 +1274,8 @@ export const JourneyGuardianPage: React.FC = () => {
           />
 
           {/* Privacy & Location Consent */}
-          <div className="p-3 rounded-lg bg-[#F6F8F8] border border-[#DCE3E2] space-y-2.5 text-xs">
-            <p className="font-semibold text-[#202B2B]">Explicit Location &amp; Escalation Consent</p>
+          <div className="p-3 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5] space-y-2.5 text-xs">
+            <p className="font-semibold text-[#242B2A]">Explicit Location &amp; Escalation Consent</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
@@ -1283,11 +1283,11 @@ export const JourneyGuardianPage: React.FC = () => {
                 className={`text-left p-2.5 rounded-lg border transition-colors ${
                   shareLocationConsent
                     ? 'bg-[#F0FDFA] border-[#116B68] text-[#116B68]'
-                    : 'bg-white border-[#DCE3E2] text-[#202B2B]'
+                    : 'bg-white border-[#E5E0D5] text-[#242B2A]'
                 }`}
               >
                 <span className="font-semibold block">Share live GPS location</span>
-                <span className="text-[11px] text-[#697575] block mt-0.5">
+                <span className="text-[11px] text-[#5E6866] block mt-0.5">
                   Updates only permitted selected contacts while LIVE.
                 </span>
               </button>
@@ -1296,12 +1296,12 @@ export const JourneyGuardianPage: React.FC = () => {
                 onClick={() => setShareLocationConsent(false)}
                 className={`text-left p-2.5 rounded-lg border transition-colors ${
                   !shareLocationConsent
-                    ? 'bg-[#EDF2F1] border-[#475569] text-[#202B2B]'
-                    : 'bg-white border-[#DCE3E2] text-[#697575]'
+                    ? 'bg-[#EFECE4] border-[#475569] text-[#242B2A]'
+                    : 'bg-white border-[#E5E0D5] text-[#5E6866]'
                 }`}
               >
                 <span className="font-semibold block">Do not share GPS location</span>
-                <span className="text-[11px] text-[#697575] block mt-0.5">
+                <span className="text-[11px] text-[#5E6866] block mt-0.5">
                   Send check-in &amp; ETA status updates only.
                 </span>
               </button>
@@ -1328,11 +1328,11 @@ export const JourneyGuardianPage: React.FC = () => {
 
           {/* Individual Recipient Checkboxes */}
           <div className="space-y-2 text-xs">
-            <p className="font-semibold text-[#202B2B]">
+            <p className="font-semibold text-[#242B2A]">
               Select Verified, Consenting Contacts ({selectedContactIds.length} selected)
             </p>
             {eligibleContacts.length === 0 ? (
-              <p className="text-[#697575]">
+              <p className="text-[#5E6866]">
                 No eligible contacts available. You can still monitor privately or verify contacts first.
               </p>
             ) : (
@@ -1340,7 +1340,7 @@ export const JourneyGuardianPage: React.FC = () => {
                 {eligibleContacts.map((c) => (
                   <label
                     key={c.id}
-                    className="flex items-center justify-between p-2.5 rounded-lg border border-[#DCE3E2] cursor-pointer hover:bg-[#F6F8F8]"
+                    className="flex items-center justify-between p-2.5 rounded-lg border border-[#E5E0D5] cursor-pointer hover:bg-[#FAF8F3]"
                   >
                     <div className="flex items-center gap-2">
                       <input
@@ -1353,7 +1353,7 @@ export const JourneyGuardianPage: React.FC = () => {
                         }
                         className="h-4 w-4 rounded border-[#CBD5E1] text-[#116B68]"
                       />
-                      <span className="font-medium text-[#202B2B]">
+                      <span className="font-medium text-[#242B2A]">
                         {c.contactName}
                         {c.relationship ? ` (${c.relationship})` : ''}
                       </span>
@@ -1375,7 +1375,7 @@ export const JourneyGuardianPage: React.FC = () => {
             )}
           </div>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-[#EDF2F1]">
+          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-[#EFECE4]">
             <Button variant="outline" onClick={() => setIsCreateOpen(false)}>
               Cancel
             </Button>

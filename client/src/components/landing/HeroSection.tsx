@@ -19,30 +19,38 @@ export const HeroSection: React.FC = () => {
   return (
     <section
       id="hero"
-      className="bg-white border-b border-[#DCE3E2] py-12 sm:py-16 lg:py-20"
+      className="relative overflow-hidden bg-gradient-to-b from-[#FAF8F3] via-[#FAF8F3] to-[#F2EFE6] border-b border-[#E5E0D5] py-14 sm:py-20 lg:py-24"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-28 right-0 h-96 w-96 rounded-full bg-[#E8F0EB]/70 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-24 left-0 h-80 w-80 rounded-full bg-[#D8C5A0]/25 blur-3xl"
+      />
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
           {/* Left Column: Core Narrative & Actions */}
           <div className="lg:col-span-6 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#DCEFEB]/75 border border-[#BFDCD6] text-[#116B68] text-xs font-semibold">
-              <Shield className="w-3.5 h-3.5" />
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/90 border border-[#D8C5A0] text-[#123C38] text-xs font-semibold shadow-2xs">
+              <Shield className="w-3.5 h-3.5 text-[#116B68]" />
               <span>Safer journeys. Stronger communities. Accountable places.</span>
             </div>
 
             <div className="space-y-4">
-              <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-[#202B2B] leading-[1.15]">
+              <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold tracking-tight text-[#123C38] leading-[1.08]">
                 Your safety deserves more than a button.
               </h1>
-              <p className="text-base sm:text-lg text-[#697575] leading-relaxed max-w-xl">
-                AbhayaSakhi brings emergency assistance, trusted journey monitoring and community-powered safety intelligence together in one companion designed for women.
+              <p className="text-base sm:text-lg text-[#5E6866] leading-relaxed max-w-xl">
+                AbhayaSakhi brings emergency assistance, trusted journey monitoring, and community-powered safety intelligence together in one calm, dependable companion designed for women.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-3.5 pt-1">
               <Link
                 to={isAuthenticated ? '/dashboard' : '/register'}
-                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-lg bg-[#116B68] text-white text-sm font-semibold hover:bg-[#0D5552] transition-colors"
+                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-[#123C38] text-white text-sm font-semibold shadow-[0_6px_18px_-4px_rgba(18,60,56,0.4)] hover:bg-[#116B68] transition-all"
               >
                 <span>Get Started</span>
                 <ArrowRight className="w-4 h-4" />
@@ -58,7 +66,7 @@ export const HeroSection: React.FC = () => {
                     window.history.replaceState(null, '', '/#features');
                   }
                 }}
-                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-lg bg-[#DCEFEB]/65 text-[#116B68] border border-[#BFDCD6] text-sm font-semibold hover:bg-[#DCEFEB] transition-colors"
+                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-white text-[#123C38] border border-[#E5E0D5] text-sm font-semibold shadow-xs hover:bg-[#E8F0EB]/60 hover:border-[#C9C2B4] transition-all"
               >
                 <span>Explore Safety Features</span>
               </a>
@@ -66,10 +74,10 @@ export const HeroSection: React.FC = () => {
 
             {/* Emergency 112 Shortcut */}
             <div className="pt-2">
-              <div className="inline-flex flex-wrap items-center gap-3 p-3 rounded-lg bg-[#FDF2F2] border border-[#F5C2C2]">
+              <div className="inline-flex flex-wrap items-center gap-3 p-3 rounded-xl bg-[#FDF4F4] border border-[#F2CCCC]">
                 <a
                   href="tel:112"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#E65D5D] text-white text-xs font-semibold hover:bg-[#D24848] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#C93B3B] text-white text-xs font-semibold hover:bg-[#B12F2F] transition-colors shadow-xs"
                 >
                   <PhoneCall className="w-3.5 h-3.5" />
                   <span>Emergency 112</span>
@@ -83,18 +91,18 @@ export const HeroSection: React.FC = () => {
 
           {/* Right Column: Illustrative Safety Product Preview */}
           <div className="lg:col-span-6">
-            <div className="bg-[#F6F8F8] border border-[#DCE3E2] rounded-xl p-4 sm:p-5 shadow-[0_6px_20px_-6px_rgba(32,43,43,0.08)] space-y-4">
+            <div className="bg-white border border-[#E5E0D5] rounded-2xl p-5 sm:p-6 shadow-[0_18px_40px_-14px_rgba(18,60,56,0.14)] space-y-4">
               {/* Preview Top Bar */}
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#DCE3E2]">
-                <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-md bg-[#116B68] text-white flex items-center justify-center">
-                    <Shield className="w-3.5 h-3.5" />
+              <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[#EFECE4]">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-[#123C38] text-[#D8C5A0] flex items-center justify-center">
+                    <Shield className="w-4 h-4" />
                   </div>
-                  <span className="text-xs font-semibold text-[#202B2B]">
+                  <span className="text-xs font-semibold text-[#242B2A] tracking-tight">
                     Safety Companion Workspace
                   </span>
                 </div>
-                <StatusBadge tone="neutral" size="sm">
+                <StatusBadge tone="info" size="sm">
                   Illustrative Preview
                 </StatusBadge>
               </div>
