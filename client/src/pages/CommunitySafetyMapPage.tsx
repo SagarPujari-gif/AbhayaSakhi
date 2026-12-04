@@ -828,8 +828,20 @@ export const CommunitySafetyMapPage: React.FC = () => {
   };
 
   const handleRequestSafeExitRoute = async (toLat: number, toLng: number, label: string) => {
+    if (
+      !Number.isFinite(toLat) ||
+      !Number.isFinite(toLng) ||
+      toLat < -90 ||
+      toLat > 90 ||
+      toLng < -180 ||
+      toLng > 180
+    ) {
+      setMapError('Invalid destination coordinates.');
+      return;
+    }
     setMapError(null);
     setGeoWarning(null);
+    setActiveRoute(null);
     setIsLoadingRoute(true);
     setRouteDestPoint({ lat: toLat, lng: toLng, label });
     setRouteDestInput(label);
@@ -843,20 +855,23 @@ export const CommunitySafetyMapPage: React.FC = () => {
         setActiveRoute(outcome.route);
         setRouteTargetLabel(`${originTitle} → ${label}`);
         if (mapRef.current && outcome.route.coordinates.length >= 2) {
-          mapRef.current.fitBounds(L.latLngBounds(outcome.route.coordinates).pad(0.22));
+          mapRef.current.fitBounds(L.latLngBounds(outcome.route.coordinates).pad(0.22), {
+            maxZoom: 16,
+          });
         }
       } else {
+        setActiveRoute(null);
         setMapError(outcome.error || 'Walking route unavailable for this pair.');
       }
     };
 
-    if (routeOriginPoint) {
-      await requestWithOrigin(routeOriginPoint.lat, routeOriginPoint.lng, routeOriginPoint.label);
+    if (userLocation) {
+      await requestWithOrigin(userLocation.lat, userLocation.lng, 'My Current GPS');
       return;
     }
 
-    if (userLocation) {
-      await requestWithOrigin(userLocation.lat, userLocation.lng, 'My Current GPS');
+    if (facilityAnchor) {
+      await requestWithOrigin(facilityAnchor.lat, facilityAnchor.lng, 'Search Center');
       return;
     }
 

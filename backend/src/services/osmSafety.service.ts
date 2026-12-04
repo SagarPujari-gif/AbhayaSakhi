@@ -786,6 +786,14 @@ export const searchPlacesNominatim = async (
  * Fetch walking route suggestion via OSRM foot profile with single transient retry
  * and explicit non-guarantee safety disclosure.
  */
+export const isValidWgs84 = (lat: number, lng: number): boolean =>
+  Number.isFinite(lat) &&
+  Number.isFinite(lng) &&
+  lat >= -90 &&
+  lat <= 90 &&
+  lng >= -180 &&
+  lng <= 180;
+
 export const lookupSafeExitWalkingRoute = async (params: {
   fromLat: number;
   fromLng: number;
@@ -795,6 +803,16 @@ export const lookupSafeExitWalkingRoute = async (params: {
   | SafeExitRouteLookupResult
   | { ok: false; statusCode: 404 | 502; error: string }
 > => {
+  if (
+    !isValidWgs84(params.fromLat, params.fromLng) ||
+    !isValidWgs84(params.toLat, params.toLng)
+  ) {
+    return {
+      ok: false,
+      statusCode: 404,
+      error: 'Invalid start or destination coordinates.',
+    };
+  }
   const url = `https://router.project-osrm.org/route/v1/foot/${params.fromLng},${params.fromLat};${params.toLng},${params.toLat}?overview=full&geometries=geojson&steps=false`;
 
   for (let attempt = 0; attempt < 2; attempt++) {

@@ -8,6 +8,7 @@ import {
   HEATMAP_DISCLAIMER,
   HEATMAP_MIN_THRESHOLD,
 } from '../src/models/safetyMap.model';
+import { isValidWgs84, lookupSafeExitWalkingRoute } from '../src/services/osmSafety.service';
 
 describe('Phase 7: Community Safety Heatmap & Privacy Thresholds', () => {
   it('enforces minimum aggregation threshold >= 2 and exact safety disclaimer', () => {
@@ -44,6 +45,24 @@ describe('Phase 7: Community Safety Heatmap & Privacy Thresholds', () => {
       assert.equal(badBboxJson.status, 'error');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('validates WGS84 coordinates and rejects invalid route endpoints', async () => {
+    assert.equal(isValidWgs84(12.9716, 77.5946), true);
+    assert.equal(isValidWgs84(91, 77.5946), false);
+    assert.equal(isValidWgs84(12.9716, 181), false);
+    assert.equal(isValidWgs84(NaN, 77.5946), false);
+
+    const invalidRoute = await lookupSafeExitWalkingRoute({
+      fromLat: 999,
+      fromLng: 77.5946,
+      toLat: 12.98,
+      toLng: 77.6,
+    });
+    assert.equal(invalidRoute.ok, false);
+    if (!invalidRoute.ok) {
+      assert.equal(invalidRoute.statusCode, 404);
     }
   });
 });
