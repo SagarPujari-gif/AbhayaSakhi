@@ -577,8 +577,30 @@ export const parsePhotonGeocodeFeatures = (features: any[]): GeocodePlaceResult[
     .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng));
 
 /**
- * Proxy OpenStreetMap Nominatim place/address/landmark search with Photon fallback,
- * memory cache, and clean user-facing errors.
+ * Parse ArcGIS World GeocodeServer candidate responses into uniform GeocodePlaceResult entries.
+ */
+export const parseArcGisGeocodeCandidates = (candidates: any[]): GeocodePlaceResult[] =>
+  (Array.isArray(candidates) ? candidates : [])
+    .map((candidate, index) => {
+      const lat = Number(candidate?.location?.y);
+      const lng = Number(candidate?.location?.x);
+      const displayName = String(
+        candidate?.address || candidate?.attributes?.PlaceName || ''
+      ).trim();
+
+      return {
+        placeId: `arcgis-${index}-${Math.round(lat * 10000)}-${Math.round(lng * 10000)}`,
+        displayName: displayName || 'Selected location',
+        lat,
+        lng,
+        type: String(candidate?.attributes?.Type || 'place'),
+      };
+    })
+    .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng));
+
+/**
+ * Proxy OpenStreetMap Nominatim place/address/landmark search with multi-provider fallback
+ * (Photon, ArcGIS World GeocodeServer, Open-Meteo), memory cache, and clean user-facing errors.
  */
 export const searchPlacesNominatim = async (
   rawQuery: string
@@ -590,62 +612,81 @@ export const searchPlacesNominatim = async (
     return { ok: true, results: cached.results };
   }
 
-  let results: GeocodePlaceResult[] | null = null;
-
-  try {
-    const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1&q=${encodeURIComponent(
-      trimmed
-    )}`;
-    const upstream = await withTimeoutFetch(
-      nominatimUrl,
-      {
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': 'AbhayaSakhi/1.0 (+https://abhayasakhi.onrender.com)',
-          'Accept-Language': 'en',
-        },
+  const encoded = encodeURIComponent(trimmed);
+  const providers: Array<{
+    url: string;
+    headers?: Record<string, string>;
+    parse: (payload: any) => GeocodePlaceResult[];
+  }> = [
+    {
+      url: `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1&q=${encoded}`,
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'AbhayaSakhi/1.0 (+https://abhayasakhi.onrender.com)',
+        'Accept-Language': 'en',
       },
-      6500
-    );
+      parse: (raw: any) =>
+        (Array.isArray(raw) ? raw : [])
+          .map((item) => ({
+            placeId: String(item.place_id),
+            displayName: String(item.display_name || ''),
+            lat: Number(item.lat),
+            lng: Number(item.lon),
+            type: String(item.type || item.class || 'place'),
+          }))
+          .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng)),
+    },
+    {
+      url: `https://photon.komoot.io/api/?limit=6&q=${encoded}`,
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'AbhayaSakhi/1.0 (+https://abhayasakhi.onrender.com)',
+      },
+      parse: (payload: any) => parsePhotonGeocodeFeatures(payload?.features ?? []),
+    },
+    {
+      url: `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encoded}&f=json&maxLocations=6&outFields=PlaceName,Place_addr,Type`,
+      headers: { Accept: 'application/json' },
+      parse: (payload: any) => parseArcGisGeocodeCandidates(payload?.candidates ?? []),
+    },
+    {
+      url: `https://geocoding-api.open-meteo.com/v1/search?name=${encoded}&count=6&language=en&format=json`,
+      headers: { Accept: 'application/json' },
+      parse: (payload: any) =>
+        (Array.isArray(payload?.results) ? payload.results : [])
+          .map((item: any, idx: number) => ({
+            placeId: `openmeteo-${item.id ?? idx}`,
+            displayName: [item.name, item.admin1, item.country]
+              .map((v) => (typeof v === 'string' ? v.trim() : ''))
+              .filter(Boolean)
+              .join(', '),
+            lat: Number(item.latitude),
+            lng: Number(item.longitude),
+            type: String(item.feature_code || 'place'),
+          }))
+          .filter((r: GeocodePlaceResult) => Number.isFinite(r.lat) && Number.isFinite(r.lng)),
+    },
+  ];
 
-    if (upstream.ok) {
-      const raw = (await upstream.json()) as any[];
-      results = (Array.isArray(raw) ? raw : [])
-        .map((item) => ({
-          placeId: String(item.place_id),
-          displayName: String(item.display_name || ''),
-          lat: Number(item.lat),
-          lng: Number(item.lon),
-          type: String(item.type || item.class || 'place'),
-        }))
-        .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng));
-    }
-  } catch {
-    // Fall through to Photon OSM geocoder
-  }
-
-  if (results === null) {
+  let results: GeocodePlaceResult[] | null = null;
+  for (const provider of providers) {
     try {
-      const photonUrl = `https://photon.komoot.io/api/?limit=6&lang=en&q=${encodeURIComponent(
-        trimmed
-      )}`;
-      const fallback = await withTimeoutFetch(
-        photonUrl,
-        {
-          headers: {
-            Accept: 'application/json',
-            'User-Agent': 'AbhayaSakhi/1.0 (+https://abhayasakhi.onrender.com)',
-          },
-        },
-        6500
+      const upstream = await withTimeoutFetch(
+        provider.url,
+        { headers: provider.headers },
+        6000
       );
-
-      if (fallback.ok) {
-        const payload = (await fallback.json()) as { features?: any[] };
-        results = parsePhotonGeocodeFeatures(payload?.features ?? []);
+      if (!upstream.ok) continue;
+      const payload = await upstream.json();
+      const parsed = provider.parse(payload);
+      if (parsed.length > 0 || results === null) {
+        results = parsed;
+      }
+      if (parsed.length > 0) {
+        break;
       }
     } catch {
-      // Both geocoders unavailable
+      // Try next geocoding provider
     }
   }
 

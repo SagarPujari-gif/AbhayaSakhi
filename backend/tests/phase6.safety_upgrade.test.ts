@@ -21,6 +21,7 @@ import {
   respondToNearbyHelpOffer,
 } from '../src/models/nearbyHelpers.model';
 import {
+  parseArcGisGeocodeCandidates,
   parseOverpassElements,
   parsePhotonGeocodeFeatures,
   searchPlacesNominatim,
@@ -726,6 +727,18 @@ describe('Phase 6: Emergency Resolution, Live SOS GPS, 8-Category Public Map & 1
       }
       assert(requestedUrls.some((u) => u.includes('nominatim.openstreetmap.org')));
       assert(requestedUrls.some((u) => u.includes('photon.komoot.io/api')));
+
+      const arcgisParsed = parseArcGisGeocodeCandidates([
+        {
+          address: 'M. G. Road, Bengaluru, Karnataka',
+          location: { x: 77.6019, y: 12.9766 },
+          attributes: { Type: 'City' },
+        },
+        { address: 'Invalid', location: {} },
+      ]);
+      assert.equal(arcgisParsed.length, 1);
+      assert.equal(arcgisParsed[0]!.lat, 12.9766);
+      assert.equal(arcgisParsed[0]!.lng, 77.6019);
     } finally {
       globalThis.fetch = originalFetch;
     }
