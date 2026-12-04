@@ -89,14 +89,6 @@ ALTER TABLE nearby_helper_profiles
     verification_status IN ('PENDING', 'APPROVED', 'REJECTED', 'VERIFIED', 'SUSPENDED')
   );
 
-UPDATE nearby_helper_profiles
-SET verification_status = CASE
-      WHEN verification_status = 'VERIFIED' THEN 'APPROVED'
-      WHEN verification_status = 'SUSPENDED' THEN 'REJECTED'
-      ELSE verification_status
-    END
-WHERE verification_status IN ('VERIFIED', 'SUSPENDED');
-
 CREATE TABLE IF NOT EXISTS nearby_helper_profile_audits (
   id                           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
   target_user_id               UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -126,7 +118,7 @@ CREATE TABLE IF NOT EXISTS nearby_help_requests (
   request_lat                        DOUBLE PRECISION NOT NULL CHECK (request_lat >= -90 AND request_lat <= 90),
   request_lng                        DOUBLE PRECISION NOT NULL CHECK (request_lng >= -180 AND request_lng <= 180),
   request_accuracy_meters            DOUBLE PRECISION NULL,
-  share_owner_name                   BOOLEAN          NOT NULL DEFAULT TRUE,
+  share_owner_name                   BOOLEAN          NOT NULL DEFAULT FALSE,
   share_owner_phone                  BOOLEAN          NOT NULL DEFAULT FALSE,
   share_precise_location_after_accept BOOLEAN         NOT NULL DEFAULT TRUE,
   consent_accepted_at                TIMESTAMPTZ      NOT NULL DEFAULT NOW(),

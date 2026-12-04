@@ -100,7 +100,7 @@ export const EmergencySupportPage: React.FC = () => {
   // Optional Nearby Verified Helpers (within 1 km) request consent state
   const [requestNearbyHelpers, setRequestNearbyHelpers] = useState(false);
   const [nearbyConsentAccepted, setNearbyConsentAccepted] = useState(false);
-  const [shareOwnerNameWithHelper, setShareOwnerNameWithHelper] = useState(true);
+  const [shareOwnerNameWithHelper, setShareOwnerNameWithHelper] = useState(false);
   const [shareOwnerPhoneWithHelper, setShareOwnerPhoneWithHelper] = useState(false);
   const [sharePreciseLocWithHelper, setSharePreciseLocWithHelper] = useState(true);
   const [nearbyHelpRequest, setNearbyHelpRequest] = useState<NearbyHelpRequestOwnerView | null>(null);

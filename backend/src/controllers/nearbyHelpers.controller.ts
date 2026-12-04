@@ -33,7 +33,7 @@ const createHelpRequestSchema = z.object({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   accuracyMeters: z.number().min(0).max(100000).optional().nullable(),
-  shareOwnerName: z.boolean().default(true),
+  shareOwnerName: z.boolean().default(false),
   shareOwnerPhone: z.boolean().default(false),
   sharePreciseLocationAfterAccept: z.boolean().default(true),
   consentAccepted: z.boolean().refine((v) => v === true, {

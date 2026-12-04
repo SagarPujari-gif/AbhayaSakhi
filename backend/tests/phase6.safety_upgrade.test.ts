@@ -754,6 +754,7 @@ describe('Phase 6: Emergency Resolution, Live SOS GPS, 8-Category Public Map & 1
     const sql = fs.readFileSync(sqlPath, 'utf8');
     assert.match(sql, /'APPROVED'/);
     assert.match(sql, /'REJECTED'/);
+    assert.match(sql, /share_owner_name\s+BOOLEAN\s+NOT NULL DEFAULT FALSE/i);
     assert.match(sql, /nearby_helper_profile_audits/);
     assert.match(sql, /push_delivery_status/);
 
