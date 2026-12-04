@@ -20,7 +20,11 @@ import {
   postNearbyHelpMessage,
   respondToNearbyHelpOffer,
 } from '../src/models/nearbyHelpers.model';
-import { parseOverpassElements } from '../src/services/osmSafety.service';
+import {
+  parseOverpassElements,
+  parsePhotonGeocodeFeatures,
+  searchPlacesNominatim,
+} from '../src/services/osmSafety.service';
 
 const OWNER_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_USER_ID = '22222222-2222-4222-8222-222222222222';
@@ -653,5 +657,77 @@ describe('Phase 6: Emergency Resolution, Live SOS GPS, 8-Category Public Map & 1
     assert.equal(typeof cancelEmergencyEvent, 'function');
     assert.equal(typeof getEmergencyAckPreview, 'function');
     assert.equal(typeof getEmergencySchemaCapabilities, 'function');
+  });
+
+  it('Part 4 Geocode: parses Photon GeoJSON features and falls back to Photon when Nominatim fails', async () => {
+    const parsed = parsePhotonGeocodeFeatures([
+      {
+        geometry: { coordinates: [77.6066, 12.9756] },
+        properties: {
+          osm_type: 'N',
+          osm_id: 123456,
+          osm_value: 'bus_stop',
+          name: 'MG Road Metro',
+          street: 'Mahatma Gandhi Road',
+          city: 'Bengaluru',
+          state: 'Karnataka',
+          country: 'India',
+        },
+      },
+      {
+        geometry: { coordinates: ['bad', 12.97] },
+        properties: { name: 'Invalid Row' },
+      },
+    ]);
+
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0]!.placeId, 'photon-N-123456');
+    assert.equal(parsed[0]!.lat, 12.9756);
+    assert.equal(parsed[0]!.lng, 77.6066);
+    assert.match(parsed[0]!.displayName, /MG Road Metro/);
+    assert.match(parsed[0]!.displayName, /Bengaluru/);
+
+    const originalFetch = globalThis.fetch;
+    const requestedUrls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(url);
+      if (url.includes('nominatim.openstreetmap.org')) {
+        return new Response('rate limited', { status: 429 });
+      }
+      return new Response(
+        JSON.stringify({
+          type: 'FeatureCollection',
+          features: [
+            {
+              geometry: { coordinates: [77.5946, 12.9716] },
+              properties: {
+                osm_type: 'N',
+                osm_id: 98765,
+                osm_value: 'locality',
+                name: 'Cubbon Park',
+                city: 'Bengaluru',
+                country: 'India',
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const res = await searchPlacesNominatim('Cubbon Park Fallback Test ' + Date.now());
+      assert.equal(res.ok, true);
+      if (res.ok) {
+        assert.equal(res.results.length, 1);
+        assert.equal(res.results[0]!.lat, 12.9716);
+        assert.match(res.results[0]!.displayName, /Cubbon Park/);
+      }
+      assert(requestedUrls.some((u) => u.includes('nominatim.openstreetmap.org')));
+      assert(requestedUrls.some((u) => u.includes('photon.komoot.io/api')));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

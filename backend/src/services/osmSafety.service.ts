@@ -64,12 +64,13 @@ const FACILITY_CACHE_TTL_MS = 20 * 60 * 1000;
 const FACILITY_STALE_TTL_MS = 6 * 60 * 60 * 1000;
 const GEOCODE_CACHE_TTL_MS = 15 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 250;
-const OVERPASS_COOLDOWN_MS = 15 * 1000;
+const OVERPASS_COOLDOWN_MS = 8 * 1000;
 
 const OVERPASS_MIRRORS = [
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
   'https://overpass-api.de/api/interpreter',
+  'https://lz4.overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
 ];
 
 const facilityCache = new Map<string, FacilityCacheEntry>();
@@ -286,7 +287,23 @@ const buildCategoryOverpassClauses = (
   lng: number,
   radius: number
 ): string => {
-  const busR = Math.min(radius, 3000);
+  const busR = Math.min(radius, 2000);
+  const allLeanClauses = [
+    `node["highway"="bus_stop"](around:${busR},${lat},${lng});`,
+    `node["amenity"="bus_station"](around:${radius},${lat},${lng});`,
+    `node["amenity"="police"](around:${radius},${lat},${lng});`,
+    `node["amenity"="hospital"](around:${radius},${lat},${lng});`,
+    `node["amenity"="clinic"](around:${radius},${lat},${lng});`,
+    `node["amenity"="pharmacy"](around:${radius},${lat},${lng});`,
+    `node["amenity"="toilets"](around:${radius},${lat},${lng});`,
+    `node["railway"="station"](around:${radius},${lat},${lng});`,
+    `node["railway"="subway_entrance"](around:${radius},${lat},${lng});`,
+    `node["amenity"="fuel"](around:${radius},${lat},${lng});`,
+    `node["amenity"="townhall"](around:${radius},${lat},${lng});`,
+    `node["amenity"="community_centre"](around:${radius},${lat},${lng});`,
+    `node["amenity"="post_office"](around:${radius},${lat},${lng});`,
+  ];
+
   const blocks: Record<OsmFacilityCategory, string[]> = {
     BUS_STOP: [
       `node["highway"="bus_stop"](around:${busR},${lat},${lng});`,
@@ -333,12 +350,9 @@ const buildCategoryOverpassClauses = (
     ],
   };
 
-  const lines =
-    category === 'ALL'
-      ? Object.values(blocks).flat()
-      : blocks[category] ?? [];
+  const lines = category === 'ALL' ? allLeanClauses : blocks[category] ?? [];
 
-  return `[out:json][timeout:10];\n(\n  ${lines.join('\n  ')}\n);\nout center 220;`;
+  return `[out:json][timeout:14];\n(\n  ${lines.join('\n  ')}\n);\nout ${category === 'ALL' ? 'body' : 'center'} 200;`;
 };
 
 /**
@@ -435,10 +449,10 @@ export const lookupOsmSafetyFacilities = async (params: {
   const overpassQuery = buildCategoryOverpassClauses(category, params.lat, params.lng, radius);
 
   const task = (async (): Promise<OsmFacilitiesLookupResult> => {
-    const backoffDelaysMs = [0, 300, 700];
+    const backoffDelaysMs = [0, 150, 250, 250];
 
     for (let i = 0; i < OVERPASS_MIRRORS.length; i++) {
-      if (backoffDelaysMs[i] > 0) {
+      if ((backoffDelaysMs[i] ?? 0) > 0) {
         await sleep(backoffDelaysMs[i]);
       }
       const endpoint = OVERPASS_MIRRORS[i];
@@ -450,11 +464,11 @@ export const lookupOsmSafetyFacilities = async (params: {
             headers: {
               Accept: 'application/json',
               'Content-Type': 'application/x-www-form-urlencoded',
-              'User-Agent': 'AbhayaSakhi-SafetyPlatform/1.0 (+https://abhayasakhi.onrender.com)',
+              'User-Agent': 'AbhayaSakhi/1.0 (https://abhayasakhi.onrender.com)',
             },
             body: `data=${encodeURIComponent(overpassQuery)}`,
           },
-          14000
+          16000
         );
 
         if (!upstream.ok) {
@@ -530,63 +544,124 @@ export const lookupOsmSafetyFacilities = async (params: {
 };
 
 /**
- * Proxy OpenStreetMap Nominatim place/address/landmark search with memory cache
- * and clean user-facing errors.
+ * Parse Photon (Komoot OpenStreetMap) GeoJSON features into uniform GeocodePlaceResult entries.
+ */
+export const parsePhotonGeocodeFeatures = (features: any[]): GeocodePlaceResult[] =>
+  (Array.isArray(features) ? features : [])
+    .map((feature, index) => {
+      const coords = Array.isArray(feature?.geometry?.coordinates)
+        ? feature.geometry.coordinates
+        : [];
+      const props = feature?.properties ?? {};
+      const lng = Number(coords[0]);
+      const lat = Number(coords[1]);
+      const labelParts = [
+        props.name,
+        props.street,
+        props.district || props.suburb,
+        props.city || props.town || props.village,
+        props.state,
+        props.country,
+      ]
+        .map((part) => (typeof part === 'string' ? part.trim() : ''))
+        .filter(Boolean);
+
+      return {
+        placeId: String(props.osm_id ? `photon-${props.osm_type ?? 'N'}-${props.osm_id}` : `photon-${index}`),
+        displayName: Array.from(new Set(labelParts)).join(', ') || 'Selected location',
+        lat,
+        lng,
+        type: String(props.osm_value || props.type || props.osm_key || 'place'),
+      };
+    })
+    .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng));
+
+/**
+ * Proxy OpenStreetMap Nominatim place/address/landmark search with Photon fallback,
+ * memory cache, and clean user-facing errors.
  */
 export const searchPlacesNominatim = async (
   rawQuery: string
 ): Promise<{ ok: true; results: GeocodePlaceResult[] } | { ok: false; error: string }> => {
-  const normalized = rawQuery.trim().toLowerCase();
+  const trimmed = rawQuery.trim();
+  const normalized = trimmed.toLowerCase();
   const cached = geocodeCache.get(normalized);
   if (cached && Date.now() - cached.storedAt < GEOCODE_CACHE_TTL_MS) {
     return { ok: true, results: cached.results };
   }
 
+  let results: GeocodePlaceResult[] | null = null;
+
   try {
-    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1&q=${encodeURIComponent(
-      rawQuery.trim()
+    const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1&q=${encodeURIComponent(
+      trimmed
     )}`;
     const upstream = await withTimeoutFetch(
-      url,
+      nominatimUrl,
       {
         headers: {
-          'User-Agent': 'AbhayaSakhi-SafetyPlatform/1.0 (+http://localhost:5173)',
+          Accept: 'application/json',
+          'User-Agent': 'AbhayaSakhi/1.0 (+https://abhayasakhi.onrender.com)',
           'Accept-Language': 'en',
         },
       },
-      7500
+      6500
     );
 
-    if (!upstream.ok) {
-      return {
-        ok: false,
-        error: 'Location search is temporarily busy. Try another query or pan the map manually.',
-      };
+    if (upstream.ok) {
+      const raw = (await upstream.json()) as any[];
+      results = (Array.isArray(raw) ? raw : [])
+        .map((item) => ({
+          placeId: String(item.place_id),
+          displayName: String(item.display_name || ''),
+          lat: Number(item.lat),
+          lng: Number(item.lon),
+          type: String(item.type || item.class || 'place'),
+        }))
+        .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng));
     }
-
-    const raw = (await upstream.json()) as any[];
-    const results: GeocodePlaceResult[] = (Array.isArray(raw) ? raw : [])
-      .map((item) => ({
-        placeId: String(item.place_id),
-        displayName: String(item.display_name || ''),
-        lat: Number(item.lat),
-        lng: Number(item.lon),
-        type: String(item.type || item.class || 'place'),
-      }))
-      .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng));
-
-    setBoundedMap(geocodeCache, normalized, {
-      results,
-      storedAt: Date.now(),
-    });
-
-    return { ok: true, results };
   } catch {
+    // Fall through to Photon OSM geocoder
+  }
+
+  if (results === null) {
+    try {
+      const photonUrl = `https://photon.komoot.io/api/?limit=6&lang=en&q=${encodeURIComponent(
+        trimmed
+      )}`;
+      const fallback = await withTimeoutFetch(
+        photonUrl,
+        {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': 'AbhayaSakhi/1.0 (+https://abhayasakhi.onrender.com)',
+          },
+        },
+        6500
+      );
+
+      if (fallback.ok) {
+        const payload = (await fallback.json()) as { features?: any[] };
+        results = parsePhotonGeocodeFeatures(payload?.features ?? []);
+      }
+    } catch {
+      // Both geocoders unavailable
+    }
+  }
+
+  if (results === null) {
     return {
       ok: false,
-      error: 'Unable to reach location search right now. Check connection or pan manually.',
+      error: 'Location search is temporarily busy. Try another query or pan the map manually.',
     };
   }
+
+  setBoundedMap(geocodeCache, normalized, {
+    results,
+    storedAt: Date.now(),
+  });
+
+  return { ok: true, results };
 };
 
 /**
