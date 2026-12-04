@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AbhayaSakhi</string>
+    <string name="offline_title">No Internet Connection</string>
+    <string name="offline_subtitle">AbhayaSakhi requires an active connection to load live safety services. Please check your network and retry.</string>
+    <string name="retry_button">Retry</string>
+</resources>
