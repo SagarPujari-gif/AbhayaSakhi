@@ -684,6 +684,87 @@ export const parseArcGisGeocodeCandidates = (candidates: any[]): GeocodePlaceRes
  * Proxy OpenStreetMap Nominatim place/address/landmark search with multi-provider fallback
  * (Photon, ArcGIS World GeocodeServer, Open-Meteo), memory cache, and clean user-facing errors.
  */
+export const isExplicitInternationalQuery = (query: string): boolean => {
+  const q = query.toLowerCase();
+  return /\b(usa|u\.s\.a|united states|uk|united kingdom|england|london|new york|california|texas|canada|toronto|australia|sydney|melbourne|dubai|uae|singapore|germany|berlin|france|paris|japan|tokyo)\b/i.test(
+    q
+  );
+};
+
+export const rankAndDeduplicateGeocodeResults = (
+  results: GeocodePlaceResult[],
+  query: string,
+  options?: { originLat?: number | null; originLng?: number | null; preferIndia?: boolean }
+): GeocodePlaceResult[] => {
+  const qLower = query.trim().toLowerCase();
+  const qTokens = qLower.split(/[\s,]+/).filter((t) => t.length >= 2);
+  const hasOrigin =
+    typeof options?.originLat === 'number' &&
+    typeof options?.originLng === 'number' &&
+    isValidWgs84(options.originLat, options.originLng);
+
+  const scored = results.map((item) => {
+    const nameLower = item.displayName.toLowerCase();
+    const firstSegment = nameLower.split(',')[0]?.trim() || '';
+    let score = 0;
+
+    if (firstSegment === qLower) score += 120;
+    else if (firstSegment.startsWith(qLower)) score += 90;
+    else if (nameLower.includes(qLower)) score += 60;
+
+    for (const token of qTokens) {
+      if (firstSegment.includes(token)) score += 20;
+      else if (nameLower.includes(token)) score += 10;
+    }
+
+    const isIndia =
+      item.countryCode?.toUpperCase() === 'IN' ||
+      /\bindia\b/i.test(item.country || '') ||
+      /\bindia\b/i.test(item.displayName);
+
+    if (options?.preferIndia) {
+      if (isIndia) score += 80;
+      else score -= 40;
+    }
+
+    if (item.city) score += 8;
+    if (item.state) score += 6;
+    if (item.country) score += 6;
+
+    const dist =
+      item.distanceMeters ??
+      (hasOrigin && isValidWgs84(item.lat, item.lng)
+        ? Math.round(haversineOsmMeters(options!.originLat!, options!.originLng!, item.lat, item.lng))
+        : null);
+
+    if (dist !== null) {
+      if (dist <= 5000) score += 70;
+      else if (dist <= 25000) score += 45;
+      else if (dist <= 100000) score += 20;
+    }
+
+    return { item: { ...item, distanceMeters: dist }, score };
+  });
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return (a.item.distanceMeters ?? Infinity) - (b.item.distanceMeters ?? Infinity);
+  });
+
+  const deduped: GeocodePlaceResult[] = [];
+  for (const { item } of scored) {
+    const normName = item.displayName.toLowerCase().replace(/\s+/g, ' ').trim();
+    const isDup = deduped.some((existing) => {
+      if (existing.displayName.toLowerCase().replace(/\s+/g, ' ').trim() === normName) {
+        return true;
+      }
+      return haversineOsmMeters(existing.lat, existing.lng, item.lat, item.lng) < 80;
+    });
+    if (!isDup) deduped.push(item);
+  }
+  return deduped;
+};
+
 export const isInIndiaBounds = (lat: number, lng: number): boolean =>
   isValidWgs84(lat, lng) && lat >= 6.0 && lat <= 38.0 && lng >= 68.0 && lng <= 98.0;
 
@@ -696,9 +777,14 @@ export const searchPlacesNominatim = async (
     typeof options?.originLat === 'number' &&
     typeof options?.originLng === 'number' &&
     isValidWgs84(options.originLat, options.originLng);
+  const explicitIntl = isExplicitInternationalQuery(trimmed);
   const effectiveCountry =
     options?.countryCode?.trim().toLowerCase() ||
-    (hasOrigin && isInIndiaBounds(options!.originLat!, options!.originLng!) ? 'in' : null);
+    (explicitIntl
+      ? null
+      : !hasOrigin || isInIndiaBounds(options!.originLat!, options!.originLng!)
+        ? 'in'
+        : null);
 
   const cacheKey = `${trimmed.toLowerCase()}|${effectiveCountry || 'global'}|${
     hasOrigin ? `${options!.originLat!.toFixed(2)},${options!.originLng!.toFixed(2)}` : 'none'
@@ -809,15 +895,12 @@ export const searchPlacesNominatim = async (
     };
   }
 
-  if (hasOrigin && results.length > 1) {
-    results = [...results]
-      .map((r) => ({
-        ...r,
-        distanceMeters:
-          r.distanceMeters ??
-          Math.round(haversineOsmMeters(options!.originLat!, options!.originLng!, r.lat, r.lng)),
-      }))
-      .sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity));
+  if (results.length > 0) {
+    results = rankAndDeduplicateGeocodeResults(results, trimmed, {
+      originLat: options?.originLat ?? null,
+      originLng: options?.originLng ?? null,
+      preferIndia: effectiveCountry === 'in',
+    });
   }
 
   setBoundedMap(geocodeCache, cacheKey, {

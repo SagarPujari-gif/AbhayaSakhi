@@ -9,9 +9,11 @@ import {
   HEATMAP_MIN_THRESHOLD,
 } from '../src/models/safetyMap.model';
 import {
+  isExplicitInternationalQuery,
   isInIndiaBounds,
   isValidWgs84,
   lookupSafeExitWalkingRoute,
+  rankAndDeduplicateGeocodeResults,
 } from '../src/services/osmSafety.service';
 
 describe('Phase 7: Community Safety Heatmap & Privacy Thresholds', () => {
@@ -74,5 +76,50 @@ describe('Phase 7: Community Safety Heatmap & Privacy Thresholds', () => {
     assert.equal(isInIndiaBounds(12.9716, 77.5946), true);
     assert.equal(isInIndiaBounds(33.8583, -118.0648), false);
     assert.equal(isInIndiaBounds(99, 77.5946), false);
+  });
+
+  it('prioritizes India-first matches, deduplicates providers, and detects explicit international queries', () => {
+    assert.equal(isExplicitInternationalQuery('Times Square, New York, USA'), true);
+    assert.equal(isExplicitInternationalQuery('Reva Circle'), false);
+
+    const ranked = rankAndDeduplicateGeocodeResults(
+      [
+        {
+          placeId: 'us-1',
+          displayName: 'Reva Cir, Cerritos, California, USA',
+          lat: 33.8583,
+          lng: -118.0648,
+          type: 'residential',
+          countryCode: 'US',
+          country: 'United States',
+        },
+        {
+          placeId: 'in-1',
+          displayName: 'Reva Circle, Yelahanka, Bengaluru, Karnataka, India',
+          lat: 13.1155,
+          lng: 77.6346,
+          type: 'bus_stop',
+          countryCode: 'IN',
+          country: 'India',
+          city: 'Bengaluru',
+          state: 'Karnataka',
+        },
+        {
+          placeId: 'in-dup',
+          displayName: 'Reva Circle, Yelahanka, Bengaluru, Karnataka, India',
+          lat: 13.1156,
+          lng: 77.6347,
+          type: 'bus_stop',
+          countryCode: 'IN',
+          country: 'India',
+        },
+      ],
+      'Reva Circle',
+      { originLat: 12.9716, originLng: 77.5946, preferIndia: true }
+    );
+
+    assert.equal(ranked.length, 2);
+    assert.equal(ranked[0].placeId, 'in-1');
+    assert.equal(ranked[0].countryCode, 'IN');
   });
 });
