@@ -202,9 +202,11 @@ class MainActivity : AppCompatActivity() {
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
 
+        webView.overScrollMode = View.OVER_SCROLL_NEVER
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            textZoom = 100
             useWideViewPort = true
             loadWithOverviewMode = true
             allowFileAccess = false

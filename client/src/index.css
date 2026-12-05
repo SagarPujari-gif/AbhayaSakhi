@@ -2,6 +2,21 @@
 @import "leaflet/dist/leaflet.css";
 @import "./styles/tokens.css";
 
+html {
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-color: #FAF8F3;
+  color: #242B2A;
+  overflow-x: clip;
+  overscroll-behavior-y: contain;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 @keyframes abhayaLivePulse {
   0% {
     transform: scale(0.85);
