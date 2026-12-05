@@ -628,7 +628,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
             () => {
               loadDefaultViewport();
             },
-            { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
           );
         } else {
           loadDefaultViewport();
@@ -695,7 +695,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
             : `Unable to acquire high-accuracy GPS fix (${err.message}).`
         );
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
 
@@ -796,7 +796,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
       () => {
         setGeoWarning('Location permission denied. Search an origin address or click "Pick Start on Map".');
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
 
@@ -890,7 +890,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
           setIsLoadingRoute(false);
           setGeoWarning('Allow browser location ("Use My GPS") or choose a Start point in the Route Planner.');
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
       );
     } else {
       setIsLoadingRoute(false);
