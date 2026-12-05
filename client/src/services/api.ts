@@ -725,6 +725,94 @@ export async function getAdminUserLoginHistoryApi(
   }
 }
 
+export type ActivityEventType =
+  | 'SIGN_IN'
+  | 'APP_OPEN'
+  | 'APP_RESUME'
+  | 'APP_BACKGROUND'
+  | 'SIGN_OUT'
+  | 'SESSION_EXPIRED'
+  | 'SESSION_RESTORED';
+
+export type ActivityPlatform = 'WEB' | 'ANDROID_APK';
+
+export interface UserActivityEvent {
+  id: string;
+  userId: string;
+  sessionId: string | null;
+  eventType: ActivityEventType;
+  platform: ActivityPlatform;
+  details: string | null;
+  createdAt: string;
+}
+
+export interface AdminActivitySummary {
+  registeredUsers: number;
+  usersActiveToday: number;
+  signInsToday: number;
+  appOpensToday: number;
+  activeRecentSessions: number;
+  webEventsToday: number;
+  androidEventsToday: number;
+}
+
+export async function recordUserActivityApi(input: {
+  eventType: 'APP_OPEN' | 'APP_RESUME' | 'APP_BACKGROUND' | 'SESSION_RESTORED';
+  sessionId?: string | null;
+  clientEventId?: string | null;
+  details?: string | null;
+}): Promise<boolean> {
+  try {
+    const response = await apiFetch('/api/auth/activity', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function getAdminActivitySummaryApi(): Promise<WorkspaceResult<AdminActivitySummary>> {
+  try {
+    const response = await apiFetch('/api/admin/activity/summary', { method: 'GET' });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: data.summary as AdminActivitySummary };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Failed to load activity summary.' };
+  }
+}
+
+export async function getAdminUserActivityApi(
+  userId: string,
+  filters?: { eventType?: string; platform?: string; limit?: number }
+): Promise<WorkspaceResult<UserActivityEvent[]>> {
+  try {
+    const qs = new URLSearchParams();
+    if (filters?.eventType && filters.eventType !== 'ALL') qs.set('eventType', filters.eventType);
+    if (filters?.platform && filters.platform !== 'ALL') qs.set('platform', filters.platform);
+    if (filters?.limit) qs.set('limit', String(filters.limit));
+    const qStr = qs.toString();
+    const response = await apiFetch(
+      `/api/admin/users/${encodeURIComponent(userId)}/activity${qStr ? `?${qStr}` : ''}`,
+      { method: 'GET' }
+    );
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: (data.events || []) as UserActivityEvent[] };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Failed to load user activity.' };
+  }
+}
+
 export async function getAdminHelperQueueApi(
   status: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' = 'ALL'
 ): Promise<WorkspaceResult<{ schemaReady: boolean; applications: AdminHelperApplication[] }>> {

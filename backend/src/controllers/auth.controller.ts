@@ -13,6 +13,11 @@ import {
   toSafeUser,
 } from '../models/user.model';
 import {
+  ActivityEventType,
+  detectPlatformFromRequest,
+  recordUserActivityEvent,
+} from '../models/activity.model';
+import {
   createVerificationOtp,
   verifyOtpAttempt,
   getUserVerificationStatus,
@@ -343,7 +348,15 @@ export const login = async (
     ensureCsrfCookie(req, res);
 
     // Record successful sign-in once per authenticated login request
-    await recordSuccessfulLogin(user.id, 'PASSWORD', crypto.randomUUID());
+    const loginSessionId = crypto.randomUUID();
+    await recordSuccessfulLogin(user.id, 'PASSWORD', loginSessionId);
+    await recordUserActivityEvent({
+      userId: user.id,
+      eventType: 'SIGN_IN',
+      platform: detectPlatformFromRequest(req),
+      sessionId: loginSessionId,
+      details: 'Password sign-in',
+    });
 
     res.status(200).json({
       status: 'ok',
@@ -608,6 +621,13 @@ export const logout = async (
         }) as { sub?: string };
         if (decoded?.sub) {
           await incrementUserTokenVersion(decoded.sub);
+          await recordUserActivityEvent({
+            userId: decoded.sub,
+            eventType: 'SIGN_OUT',
+            platform: detectPlatformFromRequest(req),
+            sessionId: typeof req.body?.sessionId === 'string' ? req.body.sessionId : null,
+            details: 'Explicit sign-out',
+          });
         }
       } catch {
         // Ignore expired or malformed tokens during logout cleanup
@@ -619,6 +639,44 @@ export const logout = async (
       status: 'ok',
       message: 'Signed out successfully.',
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const ALLOWED_CLIENT_ACTIVITY_EVENTS = new Set<ActivityEventType>([
+  'APP_OPEN',
+  'APP_RESUME',
+  'APP_BACKGROUND',
+  'SESSION_RESTORED',
+]);
+
+export const postRecordActivity = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const userId = (req as any).userId as string;
+    const eventType = String(req.body?.eventType || '') as ActivityEventType;
+    if (!ALLOWED_CLIENT_ACTIVITY_EVENTS.has(eventType)) {
+      res.status(400).json({ status: 'error', error: 'Invalid activity eventType' });
+      return;
+    }
+    const platform = detectPlatformFromRequest(req);
+    const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : null;
+    const clientEventId = typeof req.body?.clientEventId === 'string' ? req.body.clientEventId : null;
+    const details = typeof req.body?.details === 'string' ? req.body.details : null;
+
+    const outcome = await recordUserActivityEvent({
+      userId,
+      eventType,
+      platform,
+      sessionId,
+      clientEventId,
+      details,
+    });
+    res.status(200).json({ status: 'ok', ...outcome });
   } catch (err) {
     next(err);
   }

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { useActivityTracker } from '../hooks/useActivityTracker';
 import type {
   User,
   AuthContextType,
@@ -147,6 +148,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUser,
     logout,
   };
+
+  useActivityTracker(Boolean(user), user?.id);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

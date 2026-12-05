@@ -17,10 +17,14 @@ import { HelperVerificationQueueCard } from '../components/safety/HelperVerifica
 import { ProfilePhotoLightbox } from '../components/ui/ProfilePhotoLightbox';
 import {
   adminUpdateHelperVerificationApi,
+  getAdminActivitySummaryApi,
   getAdminChannelsStatusApi,
+  getAdminUserActivityApi,
   getAdminUserLoginHistoryApi,
   getAdminUsersApi,
   updateUserRoleApi,
+  type AdminActivitySummary,
+  type UserActivityEvent,
   type UserLoginHistoryItem,
 } from '../services/api';
 import type { AdminChannelsStatus, AdminPagination, User, UserRole } from '../types/auth';
@@ -63,6 +67,10 @@ export const AdminUsersPage: React.FC = () => {
   const [loginHistory, setLoginHistory] = useState<UserLoginHistoryItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [activitySummary, setActivitySummary] = useState<AdminActivitySummary | null>(null);
+  const [activityEvents, setActivityEvents] = useState<UserActivityEvent[]>([]);
+  const [activityEventFilter, setActivityEventFilter] = useState<string>('ALL');
+  const [activityPlatformFilter, setActivityPlatformFilter] = useState<string>('ALL');
   const [targetUser, setTargetUser] = useState<User | null>(null);
   const [newRole, setNewRole] = useState<UserRole>('USER');
   const [isUpdatingRole, setIsUpdatingRole] = useState<boolean>(false);
@@ -101,6 +109,9 @@ export const AdminUsersPage: React.FC = () => {
       void getAdminChannelsStatusApi().then((r) => {
         if (r.success) setChannelsStatus(r.data);
       });
+      void getAdminActivitySummaryApi().then((r) => {
+        if (r.success) setActivitySummary(r.data);
+      });
     }
   }, [fetchUsers, isAuthenticated]);
 
@@ -121,7 +132,14 @@ export const AdminUsersPage: React.FC = () => {
         }
       })
       .finally(() => setIsLoadingHistory(false));
-  }, [detailUser]);
+    void getAdminUserActivityApi(detailUser.id, {
+      eventType: activityEventFilter,
+      platform: activityPlatformFilter,
+      limit: 50,
+    }).then((res) => {
+      if (res.success) setActivityEvents(res.data);
+    });
+  }, [detailUser, activityEventFilter, activityPlatformFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -642,6 +660,62 @@ export const AdminUsersPage: React.FC = () => {
                           {item.sessionId.slice(0, 8)}
                         </span>
                       )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-[#E5E0D5] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-[#5E6866]">
+                  Activity History ({activityEvents.length})
+                </h4>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={activityPlatformFilter}
+                    onChange={(e) => setActivityPlatformFilter(e.target.value)}
+                    className="text-[11px] rounded border border-[#E5E0D5] bg-white px-2 py-1 text-[#242B2A]"
+                  >
+                    <option value="ALL">All Platforms</option>
+                    <option value="WEB">Website</option>
+                    <option value="ANDROID_APK">Android APK</option>
+                  </select>
+                  <select
+                    value={activityEventFilter}
+                    onChange={(e) => setActivityEventFilter(e.target.value)}
+                    className="text-[11px] rounded border border-[#E5E0D5] bg-white px-2 py-1 text-[#242B2A]"
+                  >
+                    <option value="ALL">All Events</option>
+                    <option value="SIGN_IN">SIGN_IN</option>
+                    <option value="APP_OPEN">APP_OPEN</option>
+                    <option value="APP_RESUME">APP_RESUME</option>
+                    <option value="APP_BACKGROUND">APP_BACKGROUND</option>
+                    <option value="SIGN_OUT">SIGN_OUT</option>
+                    <option value="SESSION_EXPIRED">SESSION_EXPIRED</option>
+                    <option value="SESSION_RESTORED">SESSION_RESTORED</option>
+                  </select>
+                </div>
+              </div>
+              {activitySummary && (
+                <div className="text-[11px] text-[#5E6866] bg-[#FAF8F3] rounded-lg px-2.5 py-1.5 border border-[#EFECE4]">
+                  Platform today: {activitySummary.usersActiveToday} active users · {activitySummary.signInsToday} sign-ins · {activitySummary.appOpensToday} app opens · {activitySummary.activeRecentSessions} active sessions (Web {activitySummary.webEventsToday} / Android {activitySummary.androidEventsToday})
+                </div>
+              )}
+              {activityEvents.length === 0 ? (
+                <p className="text-xs text-[#5E6866]">No activity events recorded for these filters.</p>
+              ) : (
+                <div className="max-h-44 overflow-y-auto rounded-lg border border-[#E5E0D5] divide-y divide-[#EFECE4]">
+                  {activityEvents.map((ev) => (
+                    <div key={ev.id} className="px-3 py-2 text-xs flex items-center justify-between gap-2 bg-[#FAF8F3]/50">
+                      <div>
+                        <span className="font-semibold text-[#116B68]">{ev.eventType}</span>
+                        <span className="ml-2 text-[#5E6866]">{ev.platform}</span>
+                        {ev.details && <span className="ml-2 text-[#7A8482]">· {ev.details}</span>}
+                      </div>
+                      <span className="text-[11px] text-[#5E6866] whitespace-nowrap">
+                        {formatIndianDateTime(ev.createdAt)} IST
+                      </span>
                     </div>
                   ))}
                 </div>

@@ -9,6 +9,7 @@ import {
   getMe,
   getCsrfToken,
   logout,
+  postRecordActivity,
   forgotPassword,
   resetPassword,
 } from '../controllers/auth.controller';
@@ -115,6 +116,7 @@ router.post('/login', loginRateLimiter, login);
 
 // POST /api/auth/logout
 router.post('/logout', logout);
+router.post('/activity', requireAuth, postRecordActivity);
 
 // POST /api/auth/verify-otp
 router.post('/verify-otp', verifyOtpRateLimiter, verifyOtp);

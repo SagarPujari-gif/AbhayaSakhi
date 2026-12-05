@@ -56,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingGeoOrigin: String? = null
     private var pendingCameraRequest: PermissionRequest? = null
+    private var wasBackgrounded = false
 
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -208,6 +209,7 @@ class MainActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             textZoom = 100
+            userAgentString = "$userAgentString AbhayaSakhiAndroid/1.0"
             useWideViewPort = true
             loadWithOverviewMode = true
             allowFileAccess = false
@@ -362,6 +364,28 @@ class MainActivity : AppCompatActivity() {
                     false
                 }
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (wasBackgrounded && !isChangingConfigurations && ::webView.isInitialized) {
+            wasBackgrounded = false
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('abhaya:lifecycle',{detail:{type:'APP_RESUME'}}))",
+                null
+            )
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && ::webView.isInitialized) {
+            wasBackgrounded = true
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('abhaya:lifecycle',{detail:{type:'APP_BACKGROUND'}}))",
+                null
+            )
         }
     }
 

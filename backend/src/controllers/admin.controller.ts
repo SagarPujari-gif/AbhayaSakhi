@@ -8,6 +8,10 @@ import {
   toSafeUser,
   UserRole,
 } from '../models/user.model';
+import {
+  getAdminActivitySummary,
+  getUserActivityHistory,
+} from '../models/activity.model';
 import { getEmergencySchemaCapabilities } from '../models/emergency.model';
 import {
   listAdminHelperApplications,
@@ -145,6 +149,45 @@ export const getAdminUserLoginHistory = async (
         : null,
       history,
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getAdminActivitySummaryController = async (
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const summary = await getAdminActivitySummary();
+    res.status(200).json({ status: 'ok', summary });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getAdminUserActivityHistoryController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const id = String(req.params.id || '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      res.status(400).json({ status: 'error', error: 'Invalid user ID format' });
+      return;
+    }
+    const targetUser = await findUserById(id);
+    if (!targetUser) {
+      res.status(404).json({ status: 'error', error: 'User not found' });
+      return;
+    }
+    const eventType = typeof req.query.eventType === 'string' ? req.query.eventType : 'ALL';
+    const platform = typeof req.query.platform === 'string' ? req.query.platform : 'ALL';
+    const limitParam = typeof req.query.limit === 'string' ? Number(req.query.limit) : 50;
+    const events = await getUserActivityHistory(id, { eventType, platform, limit: limitParam });
+    res.status(200).json({ status: 'ok', userId: id, events });
   } catch (err) {
     next(err);
   }
