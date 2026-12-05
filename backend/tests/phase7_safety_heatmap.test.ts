@@ -121,5 +121,23 @@ describe('Phase 7: Community Safety Heatmap & Privacy Thresholds', () => {
     assert.equal(ranked.length, 2);
     assert.equal(ranked[0].placeId, 'in-1');
     assert.equal(ranked[0].countryCode, 'IN');
+
+    // "Reva Circle" must reject unrelated spelling-similar "Rewa, Madhya Pradesh"
+    const rewaFiltered = rankAndDeduplicateGeocodeResults(
+      [
+        {
+          placeId: 'rewa-1',
+          displayName: 'Rewa, Madhya Pradesh, India',
+          lat: 24.5362,
+          lng: 81.3037,
+          type: 'city',
+          countryCode: 'IN',
+          country: 'India',
+        },
+      ],
+      'Reva Circle',
+      { preferIndia: true }
+    );
+    assert.equal(rewaFiltered.length, 0);
   });
 });

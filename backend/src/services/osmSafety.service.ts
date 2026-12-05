@@ -697,54 +697,72 @@ export const rankAndDeduplicateGeocodeResults = (
   options?: { originLat?: number | null; originLng?: number | null; preferIndia?: boolean }
 ): GeocodePlaceResult[] => {
   const qLower = query.trim().toLowerCase();
-  const qTokens = qLower.split(/[\s,]+/).filter((t) => t.length >= 2);
+  const qTokens = qLower
+    .split(/[\s,]+/)
+    .map((t) => t.replace(/[^a-z0-9]/g, ''))
+    .filter((t) => t.length >= 2);
   const hasOrigin =
     typeof options?.originLat === 'number' &&
     typeof options?.originLng === 'number' &&
     isValidWgs84(options.originLat, options.originLng);
 
-  const scored = results.map((item) => {
-    const nameLower = item.displayName.toLowerCase();
-    const firstSegment = nameLower.split(',')[0]?.trim() || '';
-    let score = 0;
+  const scored = results
+    .map((item) => {
+      const nameLower = item.displayName.toLowerCase();
+      const firstSegment = nameLower.split(',')[0]?.trim() || '';
+      const nameWords = new Set(
+        nameLower
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length >= 2)
+      );
+      let score = 0;
+      let exactTokenHits = 0;
 
-    if (firstSegment === qLower) score += 120;
-    else if (firstSegment.startsWith(qLower)) score += 90;
-    else if (nameLower.includes(qLower)) score += 60;
+      if (firstSegment === qLower) score += 120;
+      else if (firstSegment.startsWith(qLower)) score += 90;
+      else if (nameLower.includes(qLower)) score += 60;
 
-    for (const token of qTokens) {
-      if (firstSegment.includes(token)) score += 20;
-      else if (nameLower.includes(token)) score += 10;
-    }
+      for (const token of qTokens) {
+        if (nameWords.has(token)) {
+          exactTokenHits += 1;
+          score += firstSegment.includes(token) ? 30 : 15;
+        }
+      }
 
-    const isIndia =
-      item.countryCode?.toUpperCase() === 'IN' ||
-      /\bindia\b/i.test(item.country || '') ||
-      /\bindia\b/i.test(item.displayName);
+      // Reject unrelated spelling-similar places (e.g. "Rewa" for "Reva Circle")
+      if (qTokens.length > 0 && exactTokenHits === 0) {
+        return null;
+      }
 
-    if (options?.preferIndia) {
-      if (isIndia) score += 80;
-      else score -= 40;
-    }
+      const isIndia =
+        item.countryCode?.toUpperCase() === 'IN' ||
+        /\bindia\b/i.test(item.country || '') ||
+        /\bindia\b/i.test(item.displayName);
 
-    if (item.city) score += 8;
-    if (item.state) score += 6;
-    if (item.country) score += 6;
+      if (options?.preferIndia) {
+        if (isIndia) score += 80;
+        else score -= 40;
+      }
 
-    const dist =
-      item.distanceMeters ??
-      (hasOrigin && isValidWgs84(item.lat, item.lng)
-        ? Math.round(haversineOsmMeters(options!.originLat!, options!.originLng!, item.lat, item.lng))
-        : null);
+      if (item.city) score += 8;
+      if (item.state) score += 6;
+      if (item.country) score += 6;
 
-    if (dist !== null) {
-      if (dist <= 5000) score += 70;
-      else if (dist <= 25000) score += 45;
-      else if (dist <= 100000) score += 20;
-    }
+      const dist =
+        item.distanceMeters ??
+        (hasOrigin && isValidWgs84(item.lat, item.lng)
+          ? Math.round(haversineOsmMeters(options!.originLat!, options!.originLng!, item.lat, item.lng))
+          : null);
 
-    return { item: { ...item, distanceMeters: dist }, score };
-  });
+      if (dist !== null) {
+        if (dist <= 5000) score += 70;
+        else if (dist <= 25000) score += 45;
+        else if (dist <= 100000) score += 20;
+      }
+
+      return { item: { ...item, distanceMeters: dist }, score };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
   scored.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
