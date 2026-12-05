@@ -312,7 +312,18 @@ export const getGeocodeSearchController = async (
     return;
   }
 
-  const outcome = await searchPlacesNominatim(q);
+  const latParam = typeof req.query.lat === 'string' ? Number(req.query.lat) : NaN;
+  const lngParam = typeof req.query.lng === 'string' ? Number(req.query.lng) : NaN;
+  const countryCode =
+    typeof req.query.countryCode === 'string' && /^[a-zA-Z]{2}$/.test(req.query.countryCode.trim())
+      ? req.query.countryCode.trim().toLowerCase()
+      : null;
+
+  const outcome = await searchPlacesNominatim(q, {
+    originLat: Number.isFinite(latParam) ? latParam : null,
+    originLng: Number.isFinite(lngParam) ? lngParam : null,
+    countryCode,
+  });
   if (!outcome.ok) {
     res.status(502).json({
       status: 'error',

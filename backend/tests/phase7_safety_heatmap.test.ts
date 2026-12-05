@@ -8,7 +8,11 @@ import {
   HEATMAP_DISCLAIMER,
   HEATMAP_MIN_THRESHOLD,
 } from '../src/models/safetyMap.model';
-import { isValidWgs84, lookupSafeExitWalkingRoute } from '../src/services/osmSafety.service';
+import {
+  isInIndiaBounds,
+  isValidWgs84,
+  lookupSafeExitWalkingRoute,
+} from '../src/services/osmSafety.service';
 
 describe('Phase 7: Community Safety Heatmap & Privacy Thresholds', () => {
   it('enforces minimum aggregation threshold >= 2 and exact safety disclaimer', () => {
@@ -64,5 +68,11 @@ describe('Phase 7: Community Safety Heatmap & Privacy Thresholds', () => {
     if (!invalidRoute.ok) {
       assert.equal(invalidRoute.statusCode, 404);
     }
+  });
+
+  it('detects India bounds for Bengaluru GPS vs US coordinates', () => {
+    assert.equal(isInIndiaBounds(12.9716, 77.5946), true);
+    assert.equal(isInIndiaBounds(33.8583, -118.0648), false);
+    assert.equal(isInIndiaBounds(99, 77.5946), false);
   });
 });

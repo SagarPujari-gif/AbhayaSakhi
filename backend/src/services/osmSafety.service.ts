@@ -4,6 +4,11 @@ export interface GeocodePlaceResult {
   lat: number;
   lng: number;
   type: string;
+  countryCode?: string | null;
+  country?: string | null;
+  state?: string | null;
+  city?: string | null;
+  distanceMeters?: number | null;
 }
 
 export type OsmFacilityCategory =
@@ -679,24 +684,42 @@ export const parseArcGisGeocodeCandidates = (candidates: any[]): GeocodePlaceRes
  * Proxy OpenStreetMap Nominatim place/address/landmark search with multi-provider fallback
  * (Photon, ArcGIS World GeocodeServer, Open-Meteo), memory cache, and clean user-facing errors.
  */
+export const isInIndiaBounds = (lat: number, lng: number): boolean =>
+  isValidWgs84(lat, lng) && lat >= 6.0 && lat <= 38.0 && lng >= 68.0 && lng <= 98.0;
+
 export const searchPlacesNominatim = async (
-  rawQuery: string
+  rawQuery: string,
+  options?: { originLat?: number | null; originLng?: number | null; countryCode?: string | null }
 ): Promise<{ ok: true; results: GeocodePlaceResult[] } | { ok: false; error: string }> => {
   const trimmed = rawQuery.trim();
-  const normalized = trimmed.toLowerCase();
-  const cached = geocodeCache.get(normalized);
+  const hasOrigin =
+    typeof options?.originLat === 'number' &&
+    typeof options?.originLng === 'number' &&
+    isValidWgs84(options.originLat, options.originLng);
+  const effectiveCountry =
+    options?.countryCode?.trim().toLowerCase() ||
+    (hasOrigin && isInIndiaBounds(options!.originLat!, options!.originLng!) ? 'in' : null);
+
+  const cacheKey = `${trimmed.toLowerCase()}|${effectiveCountry || 'global'}|${
+    hasOrigin ? `${options!.originLat!.toFixed(2)},${options!.originLng!.toFixed(2)}` : 'none'
+  }`;
+  const cached = geocodeCache.get(cacheKey);
   if (cached && Date.now() - cached.storedAt < GEOCODE_CACHE_TTL_MS) {
     return { ok: true, results: cached.results };
   }
 
   const encoded = encodeURIComponent(trimmed);
+  const countryParam = effectiveCountry ? `&countrycodes=${encodeURIComponent(effectiveCountry)}` : '';
+  const photonBias = hasOrigin
+    ? `&lat=${encodeURIComponent(String(options!.originLat!))}&lon=${encodeURIComponent(String(options!.originLng!))}`
+    : '';
   const providers: Array<{
     url: string;
     headers?: Record<string, string>;
     parse: (payload: any) => GeocodePlaceResult[];
   }> = [
     {
-      url: `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1&q=${encoded}`,
+      url: `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1${countryParam}&q=${encoded}`,
       headers: {
         Accept: 'application/json',
         'User-Agent': 'AbhayaSakhi/1.0 (+https://abhayasakhi.onrender.com)',
@@ -704,17 +727,29 @@ export const searchPlacesNominatim = async (
       },
       parse: (raw: any) =>
         (Array.isArray(raw) ? raw : [])
-          .map((item) => ({
-            placeId: String(item.place_id),
-            displayName: String(item.display_name || ''),
-            lat: Number(item.lat),
-            lng: Number(item.lon),
-            type: String(item.type || item.class || 'place'),
-          }))
-          .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng)),
+          .map((item) => {
+            const lat = Number(item.lat);
+            const lng = Number(item.lon);
+            const addr = item.address || {};
+            return {
+              placeId: String(item.place_id),
+              displayName: String(item.display_name || ''),
+              lat,
+              lng,
+              type: String(item.type || item.class || 'place'),
+              countryCode: addr.country_code ? String(addr.country_code).toUpperCase() : null,
+              country: addr.country ? String(addr.country) : null,
+              state: addr.state ? String(addr.state) : null,
+              city: addr.city || addr.town || addr.village || addr.suburb ? String(addr.city || addr.town || addr.village || addr.suburb) : null,
+              distanceMeters: hasOrigin && isValidWgs84(lat, lng)
+                ? Math.round(haversineOsmMeters(options!.originLat!, options!.originLng!, lat, lng))
+                : null,
+            };
+          })
+          .filter((r) => isValidWgs84(r.lat, r.lng)),
     },
     {
-      url: `https://photon.komoot.io/api/?limit=6&q=${encoded}`,
+      url: `https://photon.komoot.io/api/?limit=6${photonBias}&q=${encoded}`,
       headers: {
         Accept: 'application/json',
         'User-Agent': 'AbhayaSakhi/1.0 (+https://abhayasakhi.onrender.com)',
@@ -774,7 +809,18 @@ export const searchPlacesNominatim = async (
     };
   }
 
-  setBoundedMap(geocodeCache, normalized, {
+  if (hasOrigin && results.length > 1) {
+    results = [...results]
+      .map((r) => ({
+        ...r,
+        distanceMeters:
+          r.distanceMeters ??
+          Math.round(haversineOsmMeters(options!.originLat!, options!.originLng!, r.lat, r.lng)),
+      }))
+      .sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity));
+  }
+
+  setBoundedMap(geocodeCache, cacheKey, {
     results,
     storedAt: Date.now(),
   });

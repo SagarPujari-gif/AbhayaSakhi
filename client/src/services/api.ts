@@ -2180,9 +2180,17 @@ export async function moderateSafetyReportApi(
   }
 }
 
-export async function geocodeLocationApi(query: string): Promise<WorkspaceResult<GeocodeResult[]>> {
+export async function geocodeLocationApi(
+  query: string,
+  origin?: { lat: number; lng: number } | null
+): Promise<WorkspaceResult<GeocodeResult[]>> {
   try {
-    const response = await apiFetch(`/api/safety-map/geocode?q=${encodeURIComponent(query)}`, {
+    const qs = new URLSearchParams({ q: query });
+    if (origin && Number.isFinite(origin.lat) && Number.isFinite(origin.lng)) {
+      qs.set('lat', String(origin.lat));
+      qs.set('lng', String(origin.lng));
+    }
+    const response = await apiFetch(`/api/safety-map/geocode?${qs.toString()}`, {
       method: 'GET',
     });
     if (!response.ok) {
