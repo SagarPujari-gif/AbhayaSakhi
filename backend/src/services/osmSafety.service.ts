@@ -843,12 +843,12 @@ export const searchPlacesNominatim = async (
       parse: (payload: any) => parsePhotonGeocodeFeatures(payload?.features ?? []),
     },
     {
-      url: `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encoded}&f=json&maxLocations=6&outFields=PlaceName,Place_addr,Type`,
+      url: `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encoded}&f=json&maxLocations=6&outFields=PlaceName,Place_addr,Type${effectiveCountry === 'in' ? '&sourceCountry=IND' : ''}`,
       headers: { Accept: 'application/json' },
       parse: (payload: any) => parseArcGisGeocodeCandidates(payload?.candidates ?? []),
     },
     {
-      url: `https://geocoding-api.open-meteo.com/v1/search?name=${encoded}&count=6&language=en&format=json`,
+      url: `https://geocoding-api.open-meteo.com/v1/search?name=${encoded}&count=6&language=en&format=json${effectiveCountry === 'in' ? '&countryCode=IN' : ''}`,
       headers: { Accept: 'application/json' },
       parse: (payload: any) =>
         (Array.isArray(payload?.results) ? payload.results : [])
@@ -876,7 +876,15 @@ export const searchPlacesNominatim = async (
       );
       if (!upstream.ok) continue;
       const payload = await upstream.json();
-      const parsed = provider.parse(payload);
+      let parsed = provider.parse(payload);
+      if (effectiveCountry === 'in') {
+        parsed = parsed.filter(
+          (r) =>
+            r.countryCode?.toUpperCase() === 'IN' ||
+            isInIndiaBounds(r.lat, r.lng) ||
+            /\bindia\b/i.test(r.country || r.displayName)
+        );
+      }
       if (parsed.length > 0 || results === null) {
         results = parsed;
       }

@@ -174,6 +174,7 @@ export const postConfirmEmergencyEvent = async (
   res: Response,
   next: NextFunction
 ): Promise<void> => {
+  const reqStartMs = Date.now();
   try {
     const userId = (req as any).userId as string;
     const eventId = req.params.id;
@@ -195,9 +196,15 @@ export const postConfirmEmergencyEvent = async (
       enqueueEmergencyDispatch(result.event.id);
     }
 
+    const backendLatencyMs = Date.now() - reqStartMs;
+    console.info(
+      `[SOS] Confirmed & queued event=${result.event.id} alreadyDispatched=${result.alreadyDispatched} backendLatencyMs=${backendLatencyMs}`
+    );
+
     res.status(200).json({
       status: 'ok',
       alreadyDispatched: result.alreadyDispatched,
+      backendLatencyMs,
       event: result.event,
     });
   } catch (err) {
