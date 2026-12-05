@@ -168,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         )
         root.addView(offlineOverlay)
         setContentView(root)
+        ViewCompat.requestApplyInsets(root)
 
         configureWebView()
 
