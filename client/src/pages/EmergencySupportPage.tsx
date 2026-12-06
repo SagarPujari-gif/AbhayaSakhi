@@ -88,6 +88,9 @@ export const EmergencySupportPage: React.FC = () => {
   // Explicit required two-option location consent
   const [locationChoice, setLocationChoice] = useState<'SHARE' | 'DO_NOT_SHARE' | null>(null);
   const shareLocation = locationChoice === 'SHARE';
+  const [isChooseContactsModalOpen, setIsChooseContactsModalOpen] = useState(false);
+  const [isEmergencyHelpModalOpen, setIsEmergencyHelpModalOpen] = useState(false);
+  const [quickSosLocStatus, setQuickSosLocStatus] = useState<'IDLE' | 'ACQUIRING' | 'SHARED' | 'UNAVAILABLE' | 'PERMISSION_REQUIRED'>('IDLE');
   const [locationCoords, setLocationCoords] = useState<{
     lat: number;
     lng: number;
@@ -546,6 +549,98 @@ export const EmergencySupportPage: React.FC = () => {
     }
   };
 
+  const handleQuickSos = async (withLocation: boolean, customContactIds?: string[]) => {
+    if (isActivating || activeEvent || pendingCountdownEventId) return;
+    const targetIds =
+      customContactIds && customContactIds.length > 0
+        ? customContactIds
+        : selectedIds.length > 0
+          ? selectedIds
+          : eligibleContacts.map((c) => c.id);
+
+    if (targetIds.length === 0) {
+      setErrorMessage('No eligible verified trusted contacts selected. Please add or select contacts first.');
+      setIsChooseContactsModalOpen(true);
+      return;
+    }
+
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    if (!activationKeyRef.current) {
+      activationKeyRef.current = generateIdempotencyKey();
+    }
+
+    setIsActivating(true);
+    const createRes = await createEmergencyEventApi({
+      idempotencyKey: activationKeyRef.current,
+      selectedContactIds: targetIds,
+      wantsOfficial112: false,
+      shareLocation: withLocation,
+      locationLat: null,
+      locationLng: null,
+      locationAccuracyMeters: null,
+      locationLabel: null,
+      note: sosNote.trim() || null,
+      mode: 'CONFIRMATION_PENDING',
+    });
+
+    if (!createRes.success) {
+      setIsActivating(false);
+      activationKeyRef.current = null;
+      setErrorMessage(createRes.error);
+      return;
+    }
+
+    const confirmRes = await confirmEmergencyEventApi(createRes.data.id);
+    setIsActivating(false);
+    activationKeyRef.current = null;
+
+    if (!confirmRes.success) {
+      setErrorMessage(confirmRes.error);
+      return;
+    }
+
+    setActiveEvent(confirmRes.data);
+    setSuccessMessage(
+      withLocation
+        ? 'SOS activated! Alerting selected contacts while acquiring your live GPS location.'
+        : 'SOS activated without location sharing. Alerting selected trusted contacts.'
+    );
+    void getEmergencyEventsApi().then((h) => {
+      if (h.success) setHistory(h.data);
+    });
+
+    if (withLocation && navigator.geolocation) {
+      setQuickSosLocStatus('ACQUIRING');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(6));
+          const lng = Number(pos.coords.longitude.toFixed(6));
+          const acc = Math.round(pos.coords.accuracy);
+          if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+            void updateEmergencyLocationApi(createRes.data.id, {
+              lat,
+              lng,
+              accuracyMeters: acc,
+            }).then((u) => {
+              if (u.success) setQuickSosLocStatus('SHARED');
+            });
+          } else {
+            setQuickSosLocStatus('UNAVAILABLE');
+          }
+        },
+        (err) => {
+          setQuickSosLocStatus(err.code === 1 ? 'PERMISSION_REQUIRED' : 'UNAVAILABLE');
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    } else if (withLocation) {
+      setQuickSosLocStatus('UNAVAILABLE');
+    } else {
+      setQuickSosLocStatus('IDLE');
+    }
+  };
+
   const handleCancelCountdown = async () => {
     if (!pendingCountdownEventId || isCancelling) return;
     setIsCancelling(true);
@@ -790,6 +885,76 @@ export const EmergencySupportPage: React.FC = () => {
         <LoadingState label="Loading eligible contacts and emergency history..." />
       ) : (
         <>
+          {/* FOUR PRIMARY SOS ACTION BUTTONS */}
+          {!activeEvent && !pendingCountdownEventId && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <button
+                type="button"
+                disabled={isActivating}
+                onClick={() => void handleQuickSos(true)}
+                className="text-left p-5 rounded-2xl bg-[#E65D5D] hover:bg-[#D14949] text-white shadow-sm transition-colors disabled:opacity-60 flex items-start gap-4 min-h-[104px]"
+              >
+                <ShieldAlert className="w-7 h-7 flex-shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-base font-bold tracking-tight">SOS + LIVE LOCATION</div>
+                  <p className="text-xs text-white/90 mt-1">
+                    Alert selected trusted contacts with my live location.
+                  </p>
+                  {quickSosLocStatus !== 'IDLE' && (
+                    <span className="inline-block mt-2 text-[11px] font-semibold bg-black/20 px-2 py-0.5 rounded">
+                      GPS: {quickSosLocStatus}
+                    </span>
+                  )}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={isActivating}
+                onClick={() => void handleQuickSos(false)}
+                className="text-left p-5 rounded-2xl bg-[#116B68] hover:bg-[#0D5552] text-white shadow-sm transition-colors disabled:opacity-60 flex items-start gap-4 min-h-[104px]"
+              >
+                <ShieldCheck className="w-7 h-7 flex-shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-base font-bold tracking-tight">SOS WITHOUT LOCATION</div>
+                  <p className="text-xs text-white/90 mt-1">
+                    Alert selected trusted contacts without sharing my location.
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={isActivating}
+                onClick={() => setIsChooseContactsModalOpen(true)}
+                className="text-left p-5 rounded-2xl bg-white hover:bg-[#FAF8F3] text-[#123C38] border-2 border-[#116B68]/30 shadow-sm transition-colors disabled:opacity-60 flex items-start gap-4 min-h-[104px]"
+              >
+                <Users className="w-7 h-7 text-[#116B68] flex-shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-base font-bold tracking-tight">CHOOSE CONTACTS</div>
+                  <p className="text-xs text-[#5E6866] mt-1">
+                    Select who receives your SOS and whether to share location.
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={isActivating}
+                onClick={() => setIsEmergencyHelpModalOpen(true)}
+                className="text-left p-5 rounded-2xl bg-[#FAF8F3] hover:bg-[#F3EFE6] text-[#123C38] border-2 border-[#D8C5A0] shadow-sm transition-colors disabled:opacity-60 flex items-start gap-4 min-h-[104px]"
+              >
+                <PhoneCall className="w-7 h-7 text-[#123C38] flex-shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-base font-bold tracking-tight">EMERGENCY &amp; NEARBY HELP</div>
+                  <p className="text-xs text-[#5E6866] mt-1">
+                    Call emergency services or request help within 1 km.
+                  </p>
+                </div>
+              </button>
+            </div>
+          )}
+
           {/* CONFIRMATION COUNTDOWN OVERLAY CARD */}
           {countdownSeconds !== null && pendingCountdownEventId && (
             <Card padding="lg" className="border-2 border-[#E65D5D] bg-[#FDF2F2] space-y-4">
@@ -1728,6 +1893,159 @@ export const EmergencySupportPage: React.FC = () => {
               }}
             >
               Confirm &amp; Retry Email
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* BUTTON 3 MODAL — CHOOSE CONTACTS */}
+      <Modal
+        isOpen={isChooseContactsModalOpen}
+        onClose={() => setIsChooseContactsModalOpen(false)}
+        title="Choose Contacts & Location"
+      >
+        <div className="space-y-4 text-sm">
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <span className="font-semibold text-[#123C38]">Step A — Eligible Trusted Contacts</span>
+              {eligibleContacts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedIds(
+                      selectedIds.length === eligibleContacts.length
+                        ? []
+                        : eligibleContacts.map((c) => c.id)
+                    )
+                  }
+                  className="text-xs font-semibold text-[#116B68] underline"
+                >
+                  {selectedIds.length === eligibleContacts.length ? 'Clear All' : 'Select All'}
+                </button>
+              )}
+            </div>
+            {eligibleContacts.length === 0 ? (
+              <p className="text-xs text-[#B91C1C]">
+                No eligible verified contacts found. Add and verify contacts in Trusted Contacts first.
+              </p>
+            ) : (
+              <div className="max-h-44 overflow-y-auto space-y-1.5 border border-[#E5E0D5] rounded-xl p-2.5 bg-[#FAF8F3]">
+                {eligibleContacts.map((c) => {
+                  const checked = selectedIds.includes(c.id);
+                  return (
+                    <label
+                      key={c.id}
+                      className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-[#EFECE4] cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedIds((prev) =>
+                              checked ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                            )
+                          }
+                          className="w-4 h-4 accent-[#116B68]"
+                        />
+                        <div>
+                          <div className="font-medium text-[#123C38]">{c.contactName}</div>
+                          <div className="text-[11px] text-[#5E6866]">{c.relationship || 'Trusted Contact'}</div>
+                        </div>
+                      </div>
+                      <StatusBadge tone="success" size="sm">Verified</StatusBadge>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <span className="font-semibold text-[#123C38] block mb-2">Step B — Location</span>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setLocationChoice('SHARE')}
+                className={`p-2.5 rounded-xl border text-xs font-semibold ${
+                  locationChoice === 'SHARE'
+                    ? 'border-[#116B68] bg-[#E8F0EB] text-[#116B68]'
+                    : 'border-[#E5E0D5] bg-white text-[#5E6866]'
+                }`}
+              >
+                1. Share live location
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocationChoice('DO_NOT_SHARE')}
+                className={`p-2.5 rounded-xl border text-xs font-semibold ${
+                  locationChoice !== 'SHARE'
+                    ? 'border-[#116B68] bg-[#E8F0EB] text-[#116B68]'
+                    : 'border-[#E5E0D5] bg-white text-[#5E6866]'
+                }`}
+              >
+                2. Do not share location
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] text-xs text-[#242B2A]">
+            <strong>Summary:</strong> {selectedIds.length} contact(s) selected ·{' '}
+            {locationChoice === 'SHARE' ? 'Live location will be shared' : 'No location shared'}
+          </div>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="outline" onClick={() => setIsChooseContactsModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={selectedIds.length === 0 || isActivating}
+              onClick={() => {
+                setIsChooseContactsModalOpen(false);
+                void handleQuickSos(locationChoice === 'SHARE', selectedIds);
+              }}
+              className="bg-[#E65D5D] hover:bg-[#D14949] text-white"
+            >
+              Activate SOS
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* BUTTON 4 MODAL — EMERGENCY (112) & NEARBY HELP */}
+      <Modal
+        isOpen={isEmergencyHelpModalOpen}
+        onClose={() => setIsEmergencyHelpModalOpen(false)}
+        title="Emergency Services & Nearby Help"
+      >
+        <div className="space-y-4 text-sm">
+          <div className="p-4 rounded-xl bg-[#FDF2F2] border border-[#E65D5D]/40 space-y-2">
+            <div className="font-bold text-[#991B1B]">Option A — Official Emergency Service (112)</div>
+            <p className="text-xs text-[#5E6866]">
+              112 is India&apos;s official emergency helpline. Tapping Call 112 opens your phone dialler; you must place the call yourself. Coordinates are not automatically sent to 112.
+            </p>
+            <a
+              href="tel:112"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#E65D5D] hover:bg-[#D14949] text-white font-semibold text-xs"
+            >
+              <PhoneCall className="w-4 h-4" />
+              <span>Call 112</span>
+            </a>
+          </div>
+
+          <div className="p-4 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] space-y-2">
+            <div className="font-bold text-[#123C38]">Option B — Nearby Verified Helpers (Within 1 km)</div>
+            <p className="text-xs text-[#5E6866]">
+              Requests help from verified, opted-in AbhayaSakhi helpers within a strict 1 km radius using a fresh GPS fix and your explicit consent.
+            </p>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setIsEmergencyHelpModalOpen(false);
+                setRequestNearbyHelpers(true);
+              }}
+            >
+              Configure 1 km Nearby Helpers
             </Button>
           </div>
         </div>
