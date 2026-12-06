@@ -180,11 +180,11 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="p-2 rounded-lg text-[#242B2A] hover:bg-[#FAF8F3]"
+              className="inline-flex items-center justify-center min-w-[48px] min-h-[48px] p-2.5 rounded-xl text-[#242B2A] hover:bg-[#FAF8F3] active:bg-[#E8F0EB] touch-manipulation select-none transition-colors"
               aria-expanded={isMobileMenuOpen}
               aria-label="Toggle navigation menu"
             >
-              {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
           </div>
         </div>
@@ -192,7 +192,13 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile & Tablet Hamburger Drawer */}
       {isMobileMenuOpen && (
-        <div className="lg:hidden border-t border-[#E5E0D5] bg-white px-4 py-4 space-y-3">
+        <>
+          <div
+            className="lg:hidden fixed inset-0 z-40 bg-black/20"
+            aria-hidden="true"
+            onClick={closeMenu}
+          />
+          <div className="lg:hidden relative z-50 border-t border-[#E5E0D5] bg-white px-4 py-4 space-y-3 shadow-lg">
           {isAuthenticated && user && (
             <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#FAF8F3] border border-[#E5E0D5]">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -284,6 +290,7 @@ export const Navbar: React.FC = () => {
             </div>
           )}
         </div>
+        </>
       )}
     </header>
   );
