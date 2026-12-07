@@ -123,6 +123,8 @@ export const EmergencySupportPage: React.FC = () => {
   const [isActivating, setIsActivating] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
+  const resolvingLockRef = useRef(false);
+  const resolvedEventIdsRef = useRef<Set<string>>(new Set());
   const [isStoppingLocation, setIsStoppingLocation] = useState(false);
   const [notifyOnResolve, setNotifyOnResolve] = useState(true);
   const [retryingRecipientId, setRetryingRecipientId] = useState<string | null>(null);
@@ -211,8 +213,13 @@ export const EmergencySupportPage: React.FC = () => {
 
     const poller = setInterval(() => {
       void getEmergencyEventByIdApi(activeEvent.id).then((res) => {
-        if (res.success) {
-          setActiveEvent(res.data.event);
+        if (res.success && !resolvedEventIdsRef.current.has(res.data.event.id)) {
+          if (res.data.event.status === 'RESOLVED' || res.data.event.status === 'CANCELLED') {
+            resolvedEventIdsRef.current.add(res.data.event.id);
+            setActiveEvent(null);
+          } else {
+            setActiveEvent(res.data.event);
+          }
         }
       });
       void getEmergencyEventsApi().then((histRes) => {
@@ -228,12 +235,17 @@ export const EmergencySupportPage: React.FC = () => {
   // Refresh live when trusted contacts connect via Socket.IO, receive push, or acknowledge
   useEffect(() => {
     return subscribeRecipientStatus((payload) => {
-      if (activeEvent && payload.eventId === activeEvent.id) {
+      if (activeEvent && payload.eventId === activeEvent.id && !resolvedEventIdsRef.current.has(activeEvent.id)) {
         void getEmergencyEventByIdApi(activeEvent.id).then((res) => {
-          if (res.success) {
-            setActiveEvent(res.data.event);
-            if (res.data.nearbyHelpRequest !== undefined) {
-              setNearbyHelpRequest(res.data.nearbyHelpRequest);
+          if (res.success && !resolvedEventIdsRef.current.has(res.data.event.id)) {
+            if (res.data.event.status === 'RESOLVED' || res.data.event.status === 'CANCELLED') {
+              resolvedEventIdsRef.current.add(res.data.event.id);
+              setActiveEvent(null);
+            } else {
+              setActiveEvent(res.data.event);
+              if (res.data.nearbyHelpRequest !== undefined) {
+                setNearbyHelpRequest(res.data.nearbyHelpRequest);
+              }
             }
           }
         });
@@ -764,16 +776,19 @@ export const EmergencySupportPage: React.FC = () => {
   };
 
   const handleResolveEvent = async () => {
-    if (!activeEvent || isResolving) return;
+    if (!activeEvent || isResolving || resolvingLockRef.current) return;
+    resolvingLockRef.current = true;
     setIsResolving(true);
     setErrorMessage(null);
 
-    const res = await resolveEmergencyEventApi(activeEvent.id, notifyOnResolve);
-    setIsResolving(false);
+    try {
+      const targetId = activeEvent.id;
+      const res = await resolveEmergencyEventApi(targetId, notifyOnResolve);
 
-    if (res.success) {
-      lastSosLocSentRef.current = null;
-      setActiveEvent(null);
+      if (res.success) {
+        resolvedEventIdsRef.current.add(targetId);
+        lastSosLocSentRef.current = null;
+        setActiveEvent(null);
       setNearbyHelpRequest(null);
       setSelectedIds([]);
       setSosNote('');
@@ -796,6 +811,10 @@ export const EmergencySupportPage: React.FC = () => {
       if (histRes.success) setHistory(histRes.data);
     } else {
       setErrorMessage(res.error);
+    }
+    } finally {
+      resolvingLockRef.current = false;
+      setIsResolving(false);
     }
   };
 
