@@ -123,8 +123,24 @@ export const EmergencySupportPage: React.FC = () => {
   const [isActivating, setIsActivating] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
+  const [confirmResolveArmed, setConfirmResolveArmed] = useState(false);
+  const resolveArmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resolvingLockRef = useRef(false);
   const resolvedEventIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    setConfirmResolveArmed(false);
+    if (resolveArmTimerRef.current) {
+      clearTimeout(resolveArmTimerRef.current);
+      resolveArmTimerRef.current = null;
+    }
+    return () => {
+      if (resolveArmTimerRef.current) {
+        clearTimeout(resolveArmTimerRef.current);
+        resolveArmTimerRef.current = null;
+      }
+    };
+  }, [activeEvent?.id]);
   const [isStoppingLocation, setIsStoppingLocation] = useState(false);
   const [notifyOnResolve, setNotifyOnResolve] = useState(true);
   const [retryingRecipientId, setRetryingRecipientId] = useState<string | null>(null);
@@ -777,6 +793,22 @@ export const EmergencySupportPage: React.FC = () => {
 
   const handleResolveEvent = async () => {
     if (!activeEvent || isResolving || resolvingLockRef.current) return;
+
+    if (!confirmResolveArmed) {
+      setConfirmResolveArmed(true);
+      if (resolveArmTimerRef.current) clearTimeout(resolveArmTimerRef.current);
+      resolveArmTimerRef.current = setTimeout(() => {
+        setConfirmResolveArmed(false);
+        resolveArmTimerRef.current = null;
+      }, 2000);
+      return;
+    }
+
+    if (resolveArmTimerRef.current) {
+      clearTimeout(resolveArmTimerRef.current);
+      resolveArmTimerRef.current = null;
+    }
+    setConfirmResolveArmed(false);
     resolvingLockRef.current = true;
     setIsResolving(true);
     setErrorMessage(null);
@@ -1454,15 +1486,25 @@ export const EmergencySupportPage: React.FC = () => {
                   </span>
                 </label>
 
-                <Button
-                  variant="primary"
-                  isLoading={isResolving}
-                  loadingText="Resolving..."
-                  onClick={() => void handleResolveEvent()}
-                >
-                  <CheckCircle2 className="w-4 h-4 mr-1.5" />
-                  <span>Mark Emergency Resolved</span>
-                </Button>
+                <div className="flex flex-col items-end gap-1.5">
+                  <Button
+                    variant="primary"
+                    isLoading={isResolving}
+                    loadingText="Resolving..."
+                    onClick={() => void handleResolveEvent()}
+                    className={confirmResolveArmed ? 'bg-[#E65D5D] hover:bg-[#D14949]' : ''}
+                  >
+                    <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                    <span>
+                      {confirmResolveArmed ? 'CONFIRM — MARK RESOLVED' : 'Mark Emergency Resolved'}
+                    </span>
+                  </Button>
+                  {confirmResolveArmed && (
+                    <span className="text-xs font-semibold text-[#B91C1C]">
+                      Tap again within 2 seconds to confirm that you are safe.
+                    </span>
+                  )}
+                </div>
               </div>
             </Card>
           )}
