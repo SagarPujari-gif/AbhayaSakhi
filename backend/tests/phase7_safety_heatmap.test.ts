@@ -9,6 +9,7 @@ import {
   HEATMAP_MIN_THRESHOLD,
 } from '../src/models/safetyMap.model';
 import {
+  computeRealisticDurationSeconds,
   isExplicitInternationalQuery,
   isInIndiaBounds,
   isValidWgs84,
@@ -139,5 +140,18 @@ describe('Phase 7: Community Safety Heatmap & Privacy Thresholds', () => {
       { preferIndia: true }
     );
     assert.equal(rewaFiltered.length, 0);
+  });
+
+  it('computes realistic durations for 20.47 km WALKING, BIKE, and CAR modes', () => {
+    const walkSec = computeRealisticDurationSeconds(20470, 'WALKING', 1380);
+    assert.ok(walkSec >= 14000, `Expected >= 14000s (~4h) for 20.47 km walk, got ${walkSec}s`);
+
+    const bikeSec = computeRealisticDurationSeconds(20470, 'BIKE', 1380);
+    assert.ok(bikeSec >= 2400 && bikeSec < walkSec);
+
+    const carSec = computeRealisticDurationSeconds(20470, 'CAR', 1380);
+    assert.ok(carSec >= 2400 && carSec < walkSec);
+
+    assert.equal(computeRealisticDurationSeconds(0, 'WALKING'), 0);
   });
 });

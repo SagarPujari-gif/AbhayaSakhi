@@ -7,6 +7,7 @@ import {
   deleteOwnSafetyReportController,
   getGeocodeSearchController,
   getOsmSafetyFacilitiesController,
+  getMySafetyReportsController,
   getSafeExitRouteController,
   getSafetyMapHeatmapController,
   getSafetyMapReportsController,
@@ -45,6 +46,7 @@ router.get('/facilities', osmToolLimiter, getOsmSafetyFacilitiesController);
 router.get('/route', osmToolLimiter, getSafeExitRouteController);
 
 // Authenticated report submission & withdrawal
+router.get('/my-reports', requireAuth, getMySafetyReportsController);
 router.post('/reports', requireAuth, reportCreateLimiter, postCreateSafetyReportController);
 router.delete('/reports/:id', requireAuth, deleteOwnSafetyReportController);
 

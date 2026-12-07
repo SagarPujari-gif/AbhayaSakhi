@@ -2201,6 +2201,22 @@ export async function getSafetyMapHeatmapApi(params?: {
   }
 }
 
+export async function getMySafetyReportsApi(): Promise<
+  WorkspaceResult<Array<PublicSafetyReport & { contributesToHeatmap: boolean }>>
+> {
+  try {
+    const response = await apiFetch('/api/safety-map/my-reports', { method: 'GET' });
+    if (!response.ok) {
+      const errData = await parseErrorData(response);
+      return { success: false, error: extractErrorMessage(errData, response.status) };
+    }
+    const data = await response.json();
+    return { success: true, data: data.reports || [] };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Unable to load your safety reports.' };
+  }
+}
+
 export async function createSafetyReportApi(input: {
   category: SafetyReportCategory;
   title: string;

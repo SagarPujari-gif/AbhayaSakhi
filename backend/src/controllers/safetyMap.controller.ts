@@ -8,6 +8,7 @@ import {
   createCommunitySafetyReport,
   deleteOwnPendingSafetyReport,
   getCommunitySafetyHeatmap,
+  listMySafetyReports,
   listPublicSafetyReports,
   moderateCommunitySafetyReport,
 } from '../models/safetyMap.model';
@@ -207,6 +208,20 @@ export const getSafetyMapHeatmapController = async (
       status: 'ok',
       ...heatmap,
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getMySafetyReportsController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const userId = (req as any).userId as string;
+    const reports = await listMySafetyReports(userId);
+    res.status(200).json({ status: 'ok', reports });
   } catch (err) {
     next(err);
   }
@@ -426,7 +441,9 @@ export const getSafeExitRouteController = async (
     return;
   }
 
-  const outcome = await lookupSafeExitWalkingRoute({ fromLat, fromLng, toLat, toLng });
+  const modeRaw = typeof req.query.mode === 'string' ? req.query.mode.toUpperCase() : 'WALKING';
+  const mode = modeRaw === 'BIKE' || modeRaw === 'CAR' ? modeRaw : 'WALKING';
+  const outcome = await lookupSafeExitWalkingRoute({ fromLat, fromLng, toLat, toLng, mode });
   if (!outcome.ok) {
     res.status(outcome.statusCode).json({
       status: 'error',

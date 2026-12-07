@@ -1,5 +1,5 @@
-import React from 'react';
-import { NavLink } from 'react-router-dom';
+import React, { useEffect, useRef } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   Bell,
   HandHeart,
@@ -23,8 +23,19 @@ const WORKSPACE_LINKS = [
 ];
 
 export const WorkspaceNav: React.FC = () => {
+  const navRef = useRef<HTMLElement | null>(null);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const activeEl = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [pathname]);
+
   return (
     <nav
+      ref={navRef}
       aria-label="Personal safety workspace navigation"
       className="bg-white/95 border border-[#E5E0D5] rounded-2xl p-1.5 shadow-[0_1px_3px_rgba(18,60,56,0.04)] overflow-x-auto"
     >

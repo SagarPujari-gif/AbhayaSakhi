@@ -485,3 +485,23 @@ export const getCommunitySafetyHeatmap = async (params: {
 
   return { ...payload, cached: false };
 };
+
+export const listMySafetyReports = async (
+  userId: string
+): Promise<Array<PublicSafetyReportDTO & { contributesToHeatmap: boolean }>> => {
+  const res = await pool.query<ReportRow>(
+    `SELECT id, user_id, category, title, description, area_label, lat, lng,
+            moderation_status, safety_guidance, reviewed_at, created_at, updated_at
+     FROM community_safety_reports
+     WHERE user_id = $1
+     ORDER BY created_at DESC
+     LIMIT 50`,
+    [userId]
+  );
+  return res.rows.map((row) => ({
+    ...mapPublicReport(row, userId),
+    contributesToHeatmap:
+      row.moderation_status === 'VERIFIED_FINDING' ||
+      row.moderation_status === 'RESOLVED_BY_CIVIC',
+  }));
+};

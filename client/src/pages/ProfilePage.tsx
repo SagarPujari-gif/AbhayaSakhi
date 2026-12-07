@@ -20,12 +20,13 @@ import { PushNotificationCard } from '../components/safety/PushNotificationCard'
 import { ProfilePhotoLightbox } from '../components/ui/ProfilePhotoLightbox';
 import {
   deleteProfilePhoneApi,
+  getMySafetyReportsApi,
   getTrustedContactsApi,
   sendProfilePhoneOtpApi,
   updateProfilePhoneConsentApi,
   verifyProfilePhoneOtpApi,
 } from '../services/api';
-import type { SmsProviderStatus } from '../types/auth';
+import type { PublicSafetyReport, SmsProviderStatus } from '../types/auth';
 import {
   Button,
   Card,
@@ -55,6 +56,7 @@ export const ProfilePage: React.FC = () => {
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
 
   const [smsStatus, setSmsStatus] = useState<SmsProviderStatus | null>(null);
+  const [myReports, setMyReports] = useState<Array<PublicSafetyReport & { contributesToHeatmap: boolean }>>([]);
   const [isPhoneOtpOpen, setIsPhoneOtpOpen] = useState(false);
   const [phoneOtpConsent, setPhoneOtpConsent] = useState(false);
   const [phoneOtpCode, setPhoneOtpCode] = useState('');
@@ -91,6 +93,9 @@ export const ProfilePage: React.FC = () => {
       if (res.success && res.smsProviderStatus) {
         setSmsStatus(res.smsProviderStatus);
       }
+    });
+    void getMySafetyReportsApi().then((r) => {
+      if (r.success) setMyReports(r.data);
     });
   }, []);
 
@@ -716,6 +721,52 @@ export const ProfilePage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <Card padding="lg" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-[#123C38]">My Concern Reports</h2>
+            <p className="text-xs text-[#5E6866]">
+              Your submitted community safety reports and their current moderation status.
+            </p>
+          </div>
+          <Link to="/safety-map" className="text-xs font-semibold text-[#116B68] hover:underline">
+            Open Safety Map
+          </Link>
+        </div>
+        {myReports.length === 0 ? (
+          <p className="text-xs text-[#5E6866]">You have not submitted any community concern reports yet.</p>
+        ) : (
+          <div className="space-y-2">
+            {myReports.map((rep) => (
+              <div
+                key={rep.id}
+                className="p-3 rounded-xl bg-[#FAF8F3] border border-[#E5E0D5] flex flex-wrap items-center justify-between gap-2 text-xs"
+              >
+                <div>
+                  <div className="font-semibold text-[#123C38]">{rep.title}</div>
+                  <div className="text-[#5E6866]">
+                    {rep.areaLabel} · {new Date(rep.reportedAt).toLocaleString('en-IN')}
+                  </div>
+                  {rep.safetyGuidance && (
+                    <div className="text-[11px] text-[#5E6866] mt-1">{rep.safetyGuidance}</div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-[#E5E0D5] font-semibold text-[#123C38]">
+                    {rep.moderationStatus}
+                  </span>
+                  {rep.contributesToHeatmap && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#E8F0EB] text-[#116B68] font-semibold">
+                      In Heatmap
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       <ProfilePhotoLightbox
         isOpen={isPhotoLightboxOpen}

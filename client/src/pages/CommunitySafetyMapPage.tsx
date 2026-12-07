@@ -295,6 +295,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
   const [showReviewedLayer, setShowReviewedLayer] = useState(true);
   const [showFacilitiesLayer, setShowFacilitiesLayer] = useState(true);
   const [showDensityLayer, setShowDensityLayer] = useState(true);
+  const [heatmapLevelFilter, setHeatmapLevelFilter] = useState<'ALL' | 'LOW' | 'MODERATE' | 'HIGH' | 'HIGHEST'>('ALL');
   const [heatmapCells, setHeatmapCells] = useState<SafetyHeatmapCell[]>([]);
   const [heatmapLoading, setHeatmapLoading] = useState(false);
   const [heatmapTotalEligible, setHeatmapTotalEligible] = useState(0);
@@ -1222,6 +1223,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
         HIGHEST: { fill: '#991B1B', stroke: '#7F1D1D', opacity: 0.58, radiusMeters: 360 },
       };
       for (const cell of heatmapCells) {
+        if (heatmapLevelFilter !== 'ALL' && cell.level !== heatmapLevelFilter) continue;
         const st = levelStyle[cell.level];
         circles.push({
           id: `heatmap-cell-${cell.cellId}`,
@@ -1962,6 +1964,22 @@ export const CommunitySafetyMapPage: React.FC = () => {
                 >
                   {showDensityLayer ? 'Heatmap On' : 'Heatmap Off'}
                 </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {(['ALL', 'LOW', 'MODERATE', 'HIGH', 'HIGHEST'] as const).map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => setHeatmapLevelFilter(lvl)}
+                    className={`px-2 py-0.5 rounded-full border font-medium transition-colors ${
+                      heatmapLevelFilter === lvl
+                        ? 'border-[#116B68] bg-[#E8F0EB] text-[#116B68]'
+                        : 'border-[#E5E0D5] bg-white text-[#5E6866] hover:bg-[#FAF8F3]'
+                    }`}
+                  >
+                    {lvl === 'ALL' ? 'All Levels' : lvl === 'HIGH' ? 'Higher' : lvl.charAt(0) + lvl.slice(1).toLowerCase()}
+                  </button>
+                ))}
               </div>
               <div className="flex items-center justify-between gap-1.5 text-[11px] text-[#5E6866]">
                 <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#FDE047] border border-[#EAB308]" /> Low</span>
