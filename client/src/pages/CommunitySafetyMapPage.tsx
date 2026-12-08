@@ -1752,7 +1752,7 @@ export const CommunitySafetyMapPage: React.FC = () => {
             </div>
           )}
 
-          <div className={`${mobileFiltersOpen ? 'flex' : 'hidden lg:flex'} flex-col gap-2.5 pt-2 border-t border-[#EFECE4]`}>
+          <div className="flex flex-col gap-2.5 pt-2 border-t border-[#EFECE4]">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
