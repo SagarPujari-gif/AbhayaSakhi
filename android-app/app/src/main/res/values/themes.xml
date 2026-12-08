@@ -11,7 +11,7 @@
 
     <style name="Theme.AbhayaSakhi.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/abhaya_teal</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_abhaya_logo</item>
         <item name="postSplashScreenTheme">@style/Theme.AbhayaSakhi</item>
     </style>
 </resources>
